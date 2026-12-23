@@ -8,6 +8,7 @@
   "files": [
     "bin",
     "js/esm",
+    "!js/esm/**/*.map",
     "registry",
     "LICENSE",
     "README.md"
