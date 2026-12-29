@@ -1,6 +1,7 @@
 # v2.0.4 (unreleased) — Right answers with a GPU engine
 
 ### Fixed
+- `pip install "amv-llamacpp[gpu]"` did not install `amv-device-sdk`, so every explicit GPU request stopped with an error. The extra now includes it, and the message names the right command.
 - With `amv-runtime` installed, `--device auto` took the GPU on some phones with a Mali GPU (measured on a Galaxy A35) and answered with nonsense such as `@@@@`. Two causes: flash attention stayed on, with which the Vulkan backend of the engine returns wrong text, and the Mali GPU was chosen although the CPU is faster there.
 - `--device auto` uses the CPU on Mali GPUs. `--device vulkan` still selects the GPU: right answers on the Galaxy A35 (4 tokens/s against 10 on the CPU), an error on the Galaxy S21.
 - `serve` has the same settings. `serve --device vulkan` without `--ngl` put no layer on the GPU; it now uses all of them, as `run` does.
