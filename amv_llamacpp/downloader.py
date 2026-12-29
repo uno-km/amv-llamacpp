@@ -99,8 +99,8 @@ class ModelManager:
                 return f.resolve()
 
         # Fallback to AMEVA Unified Model Search Paths across ecosystem
+        from amv_llamacpp.hardware import get_unified_model_search_dirs
         try:
-            from amv_llamacpp.hardware import get_unified_model_search_dirs
             for alt_dir in get_unified_model_search_dirs("llama"):
                 if alt_dir != self.models_dir and alt_dir.is_dir():
                     for cand in [alt_dir / str(model_identifier), alt_dir / f"{model_identifier}.gguf"]:
@@ -113,8 +113,8 @@ class ModelManager:
                     for f in alt_dir.glob("*.gguf"):
                         if f.stem.lower() == alias.lower() or f.name.lower() == alias.lower():
                             return f.resolve()
-        except Exception:
-            pass
+        except OSError as exc:
+            logger.warning("A model folder could not be read: %s", exc)
 
         raise ModelNotFoundError(str(model_identifier), str(self.models_dir))
 

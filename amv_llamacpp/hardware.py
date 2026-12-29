@@ -509,6 +509,7 @@ def get_unified_model_search_dirs(submodule: str = "llama") -> list:
     xdg_cache = Path(os.environ.get("XDG_CACHE_HOME") or (home / ".cache"))
     dirs.extend([
         xdg_cache / f"termux-{submodule}" / "models",
+        xdg_cache / "termux-llamacpp" / "models",  # this package up to 1.x
         xdg_cache / "ameva" / "models" / submodule,
         xdg_cache / "ameva" / "models",
     ])

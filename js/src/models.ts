@@ -57,9 +57,13 @@ function pythonModelsDir(): string {
   return process.env.TERMUX_LLAMA_MODELS_DIR || process.env.TERMUX_LLAMACPP_MODELS_DIR || path.join(cache, "amv-llamacpp", "models");
 }
 
-/** Where this Node package kept models up to 2.0.2. Still read, never written. */
-function oldModelsDir(): string {
-  return path.join(process.env.TERMUX_LLAMA_HOME || path.join(os.homedir(), ".amv-llama"), "models");
+/** Where this Node package kept models up to 2.0.2, and the Python package up to 1.x. Still read, never written. */
+function oldModelsDirs(): string[] {
+  const cache = process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache");
+  return [
+    path.join(process.env.TERMUX_LLAMA_HOME || path.join(os.homedir(), ".amv-llama"), "models"),
+    path.join(cache, "termux-llamacpp", "models"),
+  ];
 }
 
 export class ModelManager {
@@ -68,7 +72,7 @@ export class ModelManager {
 
   constructor(modelsDir?: string) {
     this.modelsDir = modelsDir || pythonModelsDir();
-    this.searchDirs = modelsDir ? [this.modelsDir] : [this.modelsDir, oldModelsDir()];
+    this.searchDirs = modelsDir ? [this.modelsDir] : [this.modelsDir, ...oldModelsDirs()];
     if (!fs.existsSync(this.modelsDir)) {
       fs.mkdirSync(this.modelsDir, { recursive: true });
     }

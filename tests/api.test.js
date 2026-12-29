@@ -40,11 +40,15 @@ test("models downloaded by amv-llama are found, and the old folder is still read
     fs.mkdirSync(old, { recursive: true });
     fs.writeFileSync(path.join(current, "qwen2.5-0.5b-instruct-q4_k_m.gguf"), "new");
     fs.writeFileSync(path.join(old, "mine.gguf"), "old");
+    const older = path.join(home, ".cache", "termux-llamacpp", "models");
+    fs.mkdirSync(older, { recursive: true });
+    fs.writeFileSync(path.join(older, "first.gguf"), "older");
     const { ModelManager } = require("..");
     const manager = new ModelManager();
+    assert.equal(manager.resolveModelPath("first"), path.join(older, "first.gguf"));
     assert.equal(manager.resolveModelPath("qwen2.5-0.5b-instruct"), path.join(current, "qwen2.5-0.5b-instruct-q4_k_m.gguf"));
     assert.equal(manager.resolveModelPath("mine"), path.join(old, "mine.gguf"));
-    assert.deepEqual(manager.listLocalModels().map((m) => m.filename).sort(), ["mine.gguf", "qwen2.5-0.5b-instruct-q4_k_m.gguf"]);
+    assert.deepEqual(manager.listLocalModels().map((m) => m.filename).sort(), ["first.gguf", "mine.gguf", "qwen2.5-0.5b-instruct-q4_k_m.gguf"]);
     process.env.TERMUX_LLAMACPP_MODELS_DIR = old;
     assert.equal(new ModelManager().modelsDir, old);
   } finally {
