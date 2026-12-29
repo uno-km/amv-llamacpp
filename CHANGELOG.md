@@ -9,6 +9,7 @@
 - `amv-llama register FILE` lets the server load a GGUF file of your own. It writes the manifest that `serve` asks for; there was no way to make one. From then on the server refuses the file if it changes.
 
 ### Fixed
+- Python 3.14 on Android: one request with deep nesting ended the whole server, because a thread has only 1 MB of stack there. The threads get 8 MB now.
 - Python 3.8, which the package names as supported, could not import it.
 - Downloads: when the server was busy or refused the request, the part that was already there was thrown away and the message did not name the reason. Now a busy server is asked again, the download goes on where it stopped, and a refused one says that a login or the license is needed.
 - Node.js: `download()` held the whole model in memory (up to 2 GB), kept a cut file under the final name, ignored `sha256`, and wrote no record, so that `amv-llama serve` refused the model. It writes to disk while receiving, checks length and checksum, and uses the model list of the Python package.

@@ -913,12 +913,11 @@ class ServerManager:
         log_handle = None
 
         try:
+            from amv_llamacpp._serverkit import KitHTTPServer, ThreadingServer
             if server_kit:
-                from amv_llamacpp._serverkit import KitHTTPServer
                 proxy_httpd = KitHTTPServer((public_host, public_port), server_kit.attach(ReverseProxyHTTPHandler))
             else:
-                proxy_httpd = ThreadingHTTPServer((public_host, public_port), ReverseProxyHTTPHandler)
-            proxy_httpd.daemon_threads = True
+                proxy_httpd = ThreadingServer((public_host, public_port), ReverseProxyHTTPHandler)
             proxy_httpd.runtime_state = runtime_state
 
             proxy_thread = threading.Thread(target=proxy_httpd.serve_forever, daemon=True)
