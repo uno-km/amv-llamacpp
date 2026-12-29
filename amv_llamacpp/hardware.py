@@ -9,6 +9,7 @@ import platform
 import subprocess
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Dict, Any, Optional
 
 logger = logging.getLogger("amv_llamacpp.hardware")

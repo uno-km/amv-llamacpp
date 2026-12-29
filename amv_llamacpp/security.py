@@ -8,6 +8,7 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import logging
 import os
 import re
 import shutil
@@ -16,6 +17,8 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 from typing import Optional, Dict, Any, List, Set, Union
+
+logger = logging.getLogger("amv_llamacpp.security")
 
 from amv_llamacpp.config import TRUST_DIR, LLAMA_CPP_PINNED_COMMIT
 from amv_llamacpp.exceptions import TermuxLlamaError, SecurityVerificationError

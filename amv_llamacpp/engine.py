@@ -28,6 +28,7 @@ class VLMResponse:
     raw_stderr: str = ""
 
 from amv_llamacpp.config import (
+    CURATED_MODELS,
     RuntimeConfig,
     DEFAULT_BIN_DIR,
     DEFAULT_MODELS_DIR,
