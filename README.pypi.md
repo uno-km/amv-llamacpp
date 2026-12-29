@@ -14,29 +14,28 @@ pip install amv-llamacpp
 
 ## Quickstart
 
+```bash
+amv-llama install                          # native engine
+amv-llama download qwen2.5-0.5b-instruct   # 491 MB
+```
 ```python
-from amv_llamacpp import LlamaRuntime, RuntimeConfig
+from amv_llamacpp import LlamaRuntime
 
-# 1. Initialize Runtime with Vulkan GPU Acceleration
-config = RuntimeConfig(
-    model_path="models/Llama-3.2-1B-Instruct-Q4_K_M.gguf",
-    device="auto",
-    threads=4,
-    context_size=2048
+runtime = LlamaRuntime()
+text = runtime.generate(
+    model="qwen2.5-0.5b-instruct",
+    prompt="What is the capital of France?",
+    max_tokens=64,
+    device="auto",  # GPU when amv-runtime finds one, otherwise the CPU with a notice
 )
-runtime = LlamaRuntime(config)
-
-# 2. Synchronous or Streaming Text Generation
-output = runtime.generate("한국의 사계절 중 가을의 매력에 대해 설명해줘.", max_tokens=256)
-print(output.text)
-print(f"Speed: {output.metrics.eval_tokens_per_sec:.2f} t/s (Prompt: {output.metrics.prompt_tokens_per_sec:.2f} t/s)")
+print(text)
 ```
 
 ## Description
 Ships verified Android ARM64 native binaries with bundled shared libraries and device resource optimization, enabling instant zero-compilation local inference and a robust OpenAI-compatible REST/SSE server.
 
 ## Documentation
-- [Official Documentation & API Reference](https://uno-km.vercel.app/lib/llamacpp/)
+- [Official Documentation & API Reference](https://ameva.pro/lib/llamacpp/)
 - [GitHub Repository](https://github.com/uno-km/amv-llamacpp)
 
 ## License

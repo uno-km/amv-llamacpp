@@ -46,7 +46,7 @@ def test_check_cluster_license_without_package():
     with pytest.raises(ClusterLicenseRequiredError) as exc_info:
         check_cluster_license()
     assert "E403" in str(exc_info.value)
-    assert "pip install ameva-cluster" in str(exc_info.value)
+    assert "pip install amv-cluster" in str(exc_info.value)
 
 
 def test_check_cluster_license_with_invalid_token():

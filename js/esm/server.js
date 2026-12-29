@@ -26,7 +26,7 @@ class ServerInstance {
     async isHealthy() {
         try {
             const res = await fetch(`${this.endpoint}/health`);
-            return res.status === 200 || res.status === 503;
+            return res.status === 200; // 503 means that the model is still loading
         }
         catch {
             return false;
@@ -77,7 +77,11 @@ class ServerManager {
             env: process.env,
         });
         const instance = new ServerInstance({ host, port, process: proc });
-        const deadline = Date.now() + 30000;
+        let lastOutput = "";
+        for (const pipe of [proc.stdout, proc.stderr]) {
+            pipe.on("data", (chunk) => { lastOutput = (lastOutput + chunk).slice(-2000); });
+        }
+        const deadline = Date.now() + 120000;
         let ready = false;
         while (Date.now() < deadline) {
             if (await instance.isHealthy()) {
@@ -85,13 +89,13 @@ class ServerManager {
                 break;
             }
             if (proc.exitCode !== null) {
-                throw new Error(`Runtime process exited prematurely with code ${proc.exitCode}`);
+                throw new Error(`Runtime process exited prematurely with code ${proc.exitCode}\n${lastOutput}`);
             }
             await new Promise((r) => setTimeout(r, 500));
         }
         if (!ready) {
             instance.stop();
-            throw new Error(`Server failed to become ready on http://${host}:${port} within 30 seconds.`);
+            throw new Error(`Server failed to become ready on http://${host}:${port} within 120 seconds.\n${lastOutput}`);
         }
         return instance;
     }

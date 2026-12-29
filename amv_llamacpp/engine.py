@@ -43,7 +43,7 @@ from amv_llamacpp.exceptions import (
 
 
 def ensure_system_dependencies() -> None:
-    """Ensure ecosystem dependencies (python-cryptography, ameva-runtime) are provisioned."""
+    """Ensure ecosystem dependencies (python-cryptography, amv-runtime) are provisioned."""
     # 1. Check cryptography
     try:
         import cryptography
@@ -55,7 +55,7 @@ def ensure_system_dependencies() -> None:
             except Exception as e:
                 print(f"[amv-llamacpp] Notice: Failed to auto-install python-cryptography via pkg: {e}")
 
-    # ameva-runtime is an optional hardware HAL, not auto-installed at runtime
+    # amv-runtime is an optional hardware HAL, not auto-installed at runtime
     pass
 
 
@@ -190,7 +190,7 @@ class LlamaRuntime:
 
     def _prepare_env(self, device: str = "auto") -> Dict[str, str]:
         """
-        Configure subprocess environment safely using the official ameva-runtime HAL.
+        Configure subprocess environment safely using the official amv-runtime HAL.
 
         Args:
             device: 'auto' (Vulkan priority with CPU fallback), 'vulkan' (strict GPU fail-fast), 'cpu' (pure NEON).
@@ -228,7 +228,7 @@ class LlamaRuntime:
             return env
 
         try:
-            # 1. Official ameva-runtime Adapter Integration
+            # 1. Official amv-runtime Adapter Integration
             from ameva_runtime.adapters import LlamaCppAdapter
             env = LlamaCppAdapter.get_execution_environment(base_env=env)
 
@@ -244,7 +244,7 @@ class LlamaRuntime:
             if not (ctx.backend_type == "vulkan" or getattr(ctx, "is_gpu", False)):
                 if dev_mode in ("vulkan", "gpu"):
                     raise TermuxLlamaError(
-                        f"Explicit Vulkan backend requested ('--device {device}'), but ameva-runtime "
+                        f"Explicit Vulkan backend requested ('--device {device}'), but amv-runtime "
                         f"initialized with non-GPU backend ('{ctx.backend_type}': {ctx.device_name})."
                     )
         except ImportError:
@@ -252,14 +252,14 @@ class LlamaRuntime:
                 raise TermuxLlamaError(
                     "\n"
                     "================================================================================\n"
-                    "[FAIL-FAST] [ERROR: AMEVA-LLAMA-E001] GPU acceleration requires 'ameva-runtime'!\n"
+                    "[FAIL-FAST] [ERROR: AMEVA-LLAMA-E001] GPU acceleration requires 'amv-runtime'!\n"
                     "================================================================================\n"
-                    "Hardware acceleration provider 'ameva-runtime' is not installed on this system.\n"
+                    "Hardware acceleration provider 'amv-runtime' is not installed on this system.\n"
                     "Explicit GPU execution ('--gpu' / '--device vulkan') cannot proceed.\n"
                     "Forced CPU fallback is strictly disabled under Zero-Silent-Fallback policy.\n\n"
                     "To unlock native GPU (Vulkan) hardware acceleration on your mobile SoC:\n"
-                    "  - Python:  pip install ameva-runtime\n"
-                    "  - Node.js: npm install @unokm/ameva-runtime\n"
+                    "  - Python:  pip install amv-runtime\n"
+                    "  - Node.js: npm install amv-runtime\n"
                     "Or explicitly execute in ARM64 CPU NEON mode via:\n"
                     "  --device cpu\n\n"
                     "For full documentation and hardware setup, visit:\n"

@@ -1,3 +1,15 @@
+# v2.0.3 (2026-12-29) — Exact version strings and current package names
+
+### Fixed
+- `amv-llama install` works again from the PyPI package: its `install.sh` had Windows line endings in 2.0.2 and stopped at line 7.
+- The quick start examples for Python and Node.js run as written; the old ones used options and results that do not exist.
+- Node.js: `require("amv-llamacpp")` and `import { LlamaRuntime } from "amv-llamacpp"` give the documented classes. `isHealthy()` is false while the model loads, the server output is read, and a failed start shows it.
+- `__version__` and every other version string now state the version of the package (`2.0.0` in 2.0.1 and 2.0.2 before). A test compares them.
+- Installation hints name the packages that exist today: `amv-runtime`, `amv-cluster`, `amv-component-sdk`, `amv-device-sdk`.
+- The Node.js hint no longer names `@unokm/ameva-runtime`, a package that was never published.
+
+---
+
 # v2.0.0 (2026-11-04) — Python import name follows the amv-llamacpp package name
 
 ### Changed

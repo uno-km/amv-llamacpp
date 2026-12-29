@@ -29,45 +29,39 @@ Ships verified Android ARM64 native binaries with bundled shared libraries and d
 ```bash
 pip install amv-llamacpp
 ```
+```bash
+amv-llama install                          # native engine
+amv-llama download qwen2.5-0.5b-instruct   # 491 MB
+```
 ```python
-from amv_llamacpp import LlamaRuntime, RuntimeConfig
+from amv_llamacpp import LlamaRuntime
 
-# 1. Initialize Runtime with Vulkan GPU Acceleration
-config = RuntimeConfig(
-    model_path="models/Llama-3.2-1B-Instruct-Q4_K_M.gguf",
-    device="auto",
-    threads=4,
-    context_size=2048
+runtime = LlamaRuntime()
+text = runtime.generate(
+    model="qwen2.5-0.5b-instruct",
+    prompt="What is the capital of France?",
+    max_tokens=64,
+    device="auto",  # GPU when amv-runtime finds one, otherwise the CPU with a notice
 )
-runtime = LlamaRuntime(config)
-
-# 2. Synchronous or Streaming Text Generation
-output = runtime.generate("한국의 사계절 중 가을의 매력에 대해 설명해줘.", max_tokens=256)
-print(output.text)
-print(f"Speed: {output.metrics.eval_tokens_per_sec:.2f} t/s (Prompt: {output.metrics.prompt_tokens_per_sec:.2f} t/s)")
+print(text)
 ```
 
 ### Node.js / TypeScript (npm)
 ```bash
 npm install amv-llamacpp
 ```
-```typescript
-import { LlamaRuntime } from "amv-llamacpp";
+```javascript
+import { LlamaRuntime } from "amv-llamacpp"; // needs the Python package: pip install amv-llamacpp
 
-// 1. Initialize ESM Runtime
-const runtime = new LlamaRuntime({
-  modelPath: "models/Llama-3.2-1B-Instruct-Q4_K_M.gguf",
-  device: "auto",
-  threads: 4
+const runtime = new LlamaRuntime();
+const server = await runtime.serve({ model: "qwen2.5-0.5b-instruct", port: 8080 });
+const reply = await fetch(`${server.endpoint}/v1/chat/completions`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ messages: [{ role: "user", content: "What is the capital of France?" }], max_tokens: 64 }),
 });
-
-// 2. Generate Completion
-const result = await runtime.generate({
-  prompt: "Explain the architectural philosophy of edge computing.",
-  maxTokens: 256
-});
-console.log("Response:", result.text);
-console.log(`Generation Speed: ${result.metrics.evalTokensPerSec} t/s`);
+console.log((await reply.json()).choices[0].message.content);
+server.stop();
 ```
 
 ---

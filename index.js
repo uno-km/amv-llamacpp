@@ -8,6 +8,7 @@
 const { spawn } = require('child_process');
 
 module.exports = {
+  ...require('./js/esm/index.js'),
   packageName: 'amv-llamacpp',
   moduleName: 'amv_llamacpp',
   runCli: function(args = []) {

@@ -415,7 +415,7 @@ def cmd_doctor(args):
 def main():
     """CLI entry point.
 
-    A GPU request without a usable ameva-runtime ends here with the shared explanation on stderr
+    A GPU request without a usable amv-runtime ends here with the shared explanation on stderr
     and exit status 69, whichever sub-command raised it.
     """
     from amv_llamacpp.exceptions import RuntimeRequiredError
@@ -468,7 +468,7 @@ def _main_impl():
     p_serve.add_argument("--ctx", type=int, default=2048, help="Context length in tokens")
     p_serve.add_argument("--threads", type=int, default=None, help="CPU threads")
     p_serve.add_argument("--device", "-b", "--backend", dest="device", default="auto", choices=["auto", "gpu", "vulkan", "opencl", "cpu"], help="Compute device: auto, gpu, vulkan, opencl, cpu")
-    p_serve.add_argument("--gpu", action="store_const", const="gpu", dest="device", help="Force GPU acceleration (requires ameva-runtime)")
+    p_serve.add_argument("--gpu", action="store_const", const="gpu", dest="device", help="Force GPU acceleration (requires amv-runtime)")
     p_serve.add_argument("--opencl", action="store_const", const="opencl", dest="device", help="Force OpenCL GPU execution")
     p_serve.add_argument("--cpu", action="store_const", const="cpu", dest="device", help="Force ARM64 CPU NEON execution")
     p_serve.add_argument("-ngl", "--ngl", "--gpu-layers", dest="ngl", type=int, default=None, help="Number of layers to offload to GPU VRAM")
@@ -483,7 +483,7 @@ def _main_impl():
     p_run.add_argument("prompt", nargs="?", default=None, help="Input text prompt (positional)")
     p_run.add_argument("-p", "--prompt", dest="prompt_flag", default=None, help="Input text prompt (flag)")
     p_run.add_argument("--device", "-b", "--backend", dest="device", default="auto", choices=["auto", "gpu", "vulkan", "opencl", "cpu"], help="Compute device: auto, gpu, vulkan, opencl, cpu")
-    p_run.add_argument("--gpu", action="store_const", const="gpu", dest="device", help="Force GPU acceleration (requires ameva-runtime)")
+    p_run.add_argument("--gpu", action="store_const", const="gpu", dest="device", help="Force GPU acceleration (requires amv-runtime)")
     p_run.add_argument("--opencl", action="store_const", const="opencl", dest="device", help="Force OpenCL GPU execution")
     p_run.add_argument("--cpu", action="store_const", const="cpu", dest="device", help="Force ARM64 CPU NEON execution")
     p_run.add_argument("-ngl", "--ngl", "--gpu-layers", dest="ngl", type=int, default=None, help="Number of layers to offload to GPU VRAM")
@@ -557,7 +557,7 @@ def _main_impl():
             control = LlamaCppControl()
             dispatch_protocol(args, control)
         elif args.command in ("component", "model", "instance"):
-            print("[ERROR] ameva-component-sdk not installed. Run: pip install ameva-component-sdk", file=sys.stderr)
+            print("[ERROR] amv-component-sdk not installed. Run: pip install amv-component-sdk", file=sys.stderr)
             sys.exit(1)
     except RuntimeRequiredError:
         raise

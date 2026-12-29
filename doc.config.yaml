@@ -2,7 +2,7 @@ name: AMV-LlamaCpp
 package_name_pypi: amv-llamacpp
 package_name_npm: amv-llamacpp
 version: v1.5.0
-release_name: Unified ameva-runtime HAL & Decoupled Architecture
+release_name: Unified amv-runtime HAL & Decoupled Architecture
 license: Apache-2.0
 platform: Android ARM64 / Termux Bionic
 github_repo_url: https://github.com/uno-km/amv-llamacpp
@@ -58,8 +58,8 @@ matrix_table:
 - category: SDK Bindings
   operations: Python 3.8+ (amv-llamacpp), Node.js / TypeScript 16+ (amv-llamacpp)
   status: Production
-code_example_py: "from amv_llamacpp import LlamaRuntime, RuntimeConfig\n\n# 1. Initialize Runtime with Vulkan GPU Acceleration\nconfig = RuntimeConfig(\n    model_path=\"models/Llama-3.2-1B-Instruct-Q4_K_M.gguf\",\n    device=\"auto\",\n    threads=4,\n    context_size=2048\n)\nruntime = LlamaRuntime(config)\n\n# 2. Synchronous or Streaming Text Generation\noutput = runtime.generate(\"한국의 사계절 중 가을의 매력에 대해 설명해줘.\", max_tokens=256)\nprint(output.text)\nprint(f\"Speed: {output.metrics.eval_tokens_per_sec:.2f} t/s (Prompt: {output.metrics.prompt_tokens_per_sec:.2f} t/s)\")"
-code_example_js: "import { LlamaRuntime } from \"amv-llamacpp\";\n\n// 1. Initialize ESM Runtime\nconst runtime = new LlamaRuntime({\n  modelPath: \"models/Llama-3.2-1B-Instruct-Q4_K_M.gguf\",\n  device: \"auto\",\n  threads: 4\n});\n\n// 2. Generate Completion\nconst result = await runtime.generate({\n  prompt: \"Explain the architectural philosophy of edge computing.\",\n  maxTokens: 256\n});\nconsole.log(\"Response:\", result.text);\nconsole.log(`Generation Speed: ${result.metrics.evalTokensPerSec} t/s`);"
+code_example_py: "from amv_llamacpp import LlamaRuntime\n\n# Before the first run, in the shell: amv-llama install && amv-llama download qwen2.5-0.5b-instruct\nruntime = LlamaRuntime()\ntext = runtime.generate(\n    model=\"qwen2.5-0.5b-instruct\",\n    prompt=\"What is the capital of France?\",\n    max_tokens=64,\n    device=\"auto\",  # GPU when amv-runtime finds one, otherwise the CPU with a notice\n)\nprint(text)"
+code_example_js: "import { LlamaRuntime } from \"amv-llamacpp\"; // needs the Python package: pip install amv-llamacpp\n\nconst runtime = new LlamaRuntime();\nconst server = await runtime.serve({ model: \"qwen2.5-0.5b-instruct\", port: 8080 });\nconst reply = await fetch(`${server.endpoint}/v1/chat/completions`, {\n  method: \"POST\",\n  headers: { \"Content-Type\": \"application/json\" },\n  body: JSON.stringify({ messages: [{ role: \"user\", content: \"What is the capital of France?\" }], max_tokens: 64 }),\n});\nconsole.log((await reply.json()).choices[0].message.content);\nserver.stop();"
 installation_body: "<div class=\"alert alert-tip\">\n  <span class=\"alert-title\">1-Line Zero-Compilation Automated Installation</span>\n  <p><code>amv-llamacpp</code> includes prebuilt ARM64 native binaries with bundled Bionic shared libraries and cryptographic SHA-256 validation. No compiler toolchain required.</p>\n</div>\n<h3>1. Python (PyPI) Installation</h3>\n<pre><code>pip install --upgrade amv-llamacpp\namv-llama install</code></pre>\n<h3>2. Node.js / TypeScript (npm) Installation</h3>\n<pre><code>npm install -g amv-llamacpp\namv-llama install</code></pre>\n<h3>3. Automated One-Line Shell Script</h3>\n<pre><code>curl -sSL https://raw.githubusercontent.com/uno-km/amv-llamacpp/master/scripts/install.sh | bash</code></pre>"
 quickstart_body: "<h3>1. Instant CLI Chat Execution</h3>\n<pre><code># Run interactive CLI inference with auto-detected Vulkan GPU / CPU NEON\namv-llama run -m models/Llama-3.2-1B-Instruct-Q4_K_M.gguf -p \"안녕하세요!\" --device auto</code></pre>\n\n<h3>2. Background OpenAI-Compatible Server Daemon</h3>\n<pre><code># Start background server daemon on port 8080 (zero-zombie supervisor)\namv-llama serve -m models/Llama-3.2-1B-Instruct-Q4_K_M.gguf --port 8080 -d\n\n# Send standard OpenAI Chat Completion request\ncurl http://127.0.0.1:8080/v1/chat/completions \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\n    \"model\": \"Llama-3.2-1B\",\n    \"messages\": [{\"role\": \"user\", \"content\": \"로컬 엣지 AI의 장점은?\"}],\n    \"stream\": true\n  }'\n\n# Gracefully terminate daemon\namv-llama serve --stop</code></pre>"
 api_body: "<h3>Core Engine & Runtime API</h3>\n<table class=\"data-table\">\n  <thead>\n    <tr><th>Class / Function</th><th>Parameters</th><th>Description</th></tr>\n  </thead>\n  <tbody>\n    <tr>\n      <td><code>LlamaRuntime</code></td>\n      <td><code>config: RuntimeConfig</code></td>\n      <td>High-level local inference supervisor with auto backend selection.</td>\n    </tr>\n    <tr>\n      <td><code>LlamaRuntime.generate</code></td>\n      <td><code>prompt: str, max_tokens: int = 512, stream: bool = False</code></td>\n      <td>Generates tokens with latency profiling and GenerationMetrics.</td>\n    </tr>\n    <tr>\n      <td><code>ServerManager</code></td>\n      <td><code>config: ServerConfig</code></td>\n      <td>Manages lifecycle of OpenAI-compatible reverse proxy daemon.</td>\n    </tr>\n    <tr>\n      <td><code>ModelManager.download</code></td>\n      <td><code>model_id: str, destination: Path</code></td>\n      <td>Downloads curated GGUF models with SHA-256 verification.</td>\n\
@@ -73,12 +73,12 @@ advanced_parameters_body: "<h3>1. Device Backend & Acceleration Modes</h3>\n<tab
 changelog:
 - version: v1.5.0
   date: '2026-10-13'
-  title: Unified ameva-runtime HAL & Decoupled Architecture
+  title: Unified amv-runtime HAL & Decoupled Architecture
   type: Production Release (Latest)
-  summary_ko: GGUF 트랜스포머 레이어 오프로딩을 ameva-runtime 단일 GPU HAL로 일원화하고, Python 및 Node.js 듀얼 엔진 인터페이스와 SPDX 라이선스 표준화 완료.
-  summary_en: Unified GGUF transformer GPU layer offloading via ameva-runtime HAL and standardized dual Python/Node.js SDK interfaces with SPDX compliance.
+  summary_ko: GGUF 트랜스포머 레이어 오프로딩을 amv-runtime 단일 GPU HAL로 일원화하고, Python 및 Node.js 듀얼 엔진 인터페이스와 SPDX 라이선스 표준화 완료.
+  summary_en: Unified GGUF transformer GPU layer offloading via amv-runtime HAL and standardized dual Python/Node.js SDK interfaces with SPDX compliance.
   changes:
-  - Unified GGUF GPU offloading and Vulkan compute dispatch via ameva-runtime HAL.
+  - Unified GGUF GPU offloading and Vulkan compute dispatch via amv-runtime HAL.
   - Synchronized Python and Node.js CLI/SDK parameter contracts.
   - Enforced OpenSSF SPDX license headers across all files.
 - version: v1.3.12
@@ -98,7 +98,7 @@ changelog:
   - 'Adreno Flash Attention Defense: Injected -fa 0 by default to prevent Qualcomm driver assertion crashes during mobile GPU inference.'
   - 'Pure CPU Device Isolation: Set GGML_VK_VISIBLE_DEVICES='''' under device=''cpu'' to prevent buggy vendor Vulkan driver crashes.'
   - 'Chat Template Auto-Resolution: Automatic chat template expansion for Qwen and Llama-3 models with stop token cleanup.'
-  - 'Official ameva-runtime Adapter Integration: Deep binding with LlamaCppAdapter for Bionic HAL orchestration.'
+  - 'Official amv-runtime Adapter Integration: Deep binding with LlamaCppAdapter for Bionic HAL orchestration.'
 - version: v1.2.0
   date: '2026-09-01'
   title: Unified AMEVA Vulkan HAL & Galaxy A35 Validation

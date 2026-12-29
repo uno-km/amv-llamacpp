@@ -101,7 +101,7 @@ class LlamaCppControl(ComponentControl):
             from amv_llamacpp import __version__
             return __version__
         except Exception:
-            return "1.2.1"
+            return "unknown"
 
     # ------------------------------------------------------------------
     # 2. doctor_lite — 500ms 이내, 실제 상태 파일 + PID 기반

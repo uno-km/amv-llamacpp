@@ -13,8 +13,8 @@ from typing import Dict, Any, Optional
 
 logger = logging.getLogger("amv_llamacpp.hardware")
 
-# [B방안] Platform SSOT: ameva-runtime.platform 에서 공유 구현을 가져옵니다.
-# ameva-runtime 미설치 환경(개발 호스트 등)에서는 인라인 fallback 을 사용합니다.
+# [B방안] Platform SSOT: amv-runtime.platform 에서 공유 구현을 가져옵니다.
+# amv-runtime 미설치 환경(개발 호스트 등)에서는 인라인 fallback 을 사용합니다.
 try:
     from ameva_runtime.vulkan.platform import (
         is_termux as _ameva_is_termux,
@@ -66,7 +66,7 @@ class HardwareProfile:
 def is_termux() -> bool:
     """Check whether execution is running inside Android Termux.
 
-    [B방안] ameva-runtime.platform.is_termux() 를 SSOT 로 사용합니다.
+    [B방안] amv-runtime.platform.is_termux() 를 SSOT 로 사용합니다.
     미설치 환경에서는 인라인 구현으로 폴백합니다.
     """
     if _AMEVA_PLATFORM_AVAILABLE:
@@ -328,7 +328,7 @@ GPU_RUNTIME_MIN_VERSION = "2.0.0"
 
 
 def _require_gpu_runtime(requested_device: str) -> None:
-    """Stop with the shared AMU_ERR_RUNTIME_REQUIRED explanation unless ameva-runtime is usable.
+    """Stop with the shared AMU_ERR_RUNTIME_REQUIRED explanation unless amv-runtime is usable.
 
     Every explicit GPU request goes through here. There is no CPU fallback: the caller gets
     RuntimeRequiredError and the CLI exits with status 69.
@@ -338,13 +338,13 @@ def _require_gpu_runtime(requested_device: str) -> None:
         from ameva_device import AmevaRuntimeRequiredError, require_ameva_runtime
     except ImportError as exc:
         raise RuntimeRequiredError(
-            "[AMU_ERR_RUNTIME_REQUIRED] amv-llamacpp: GPU execution (device='%s') needs ameva-runtime (AMUDA), "
-            "and the shared check library 'ameva-device-sdk' is missing from this installation.\n"
+            "[AMU_ERR_RUNTIME_REQUIRED] amv-llamacpp: GPU execution (device='%s') needs amv-runtime (AMUDA), "
+            "and the shared check library 'amv-device-sdk' is missing from this installation.\n"
             "Nothing was run, and no CPU fallback was used.\n"
             "Install:\n"
-            "  pip install \"ameva-runtime>=%s\"\n"
-            "  npm install -g @ameva/runtime\n"
-            "  Releases and documentation: https://github.com/uno-km/ameva-runtime-releases\n"
+            "  pip install \"amv-runtime>=%s\"\n"
+            "  npm install -g amv-runtime\n"
+            "  Releases and documentation: https://github.com/uno-km/amv-runtime-releases\n"
             "To run on the CPU instead, use --device cpu.\n" % (requested_device, GPU_RUNTIME_MIN_VERSION)
         ) from exc
     try:
@@ -360,7 +360,7 @@ def _note_cpu_instead(reason: str) -> None:
     """auto mode: say on stderr that the GPU was not used, so the CPU run is never silent."""
     import sys
     sys.stderr.write("[amv-llamacpp] GPU not used: %s. This run uses the CPU. "
-                     "To enable the GPU: pip install ameva-runtime (https://github.com/uno-km/ameva-runtime-releases)\n" % reason)
+                     "To enable the GPU: pip install amv-runtime (https://github.com/uno-km/amv-runtime-releases)\n" % reason)
     sys.stderr.flush()
 
 
@@ -375,7 +375,7 @@ def resolve_device_backend(requested_device: str, requested_ngl: Optional[int] =
     3. 'opencl': Explicitly forces OpenCL execution.
     4. 'auto': Evaluates hardware intelligence:
               - Priority 1: Check Vulkan GPU availability.
-              - If ameva-runtime is available, queries SmartRouter.
+              - If amv-runtime is available, queries SmartRouter.
               - If int_dot == 0 on Mali (e.g. A53), auto-routes to pure CPU ('cpu', 0)
                 to prevent Turkish token attractor degeneration and numerical drift.
               - If GPU is unavailable, auto-routes to pure CPU ('cpu', 0).
@@ -393,9 +393,9 @@ def resolve_device_backend(requested_device: str, requested_ngl: Optional[int] =
 
     # [규칙 2] 사용자가 명시적으로 gpu/vulkan을 요청한 경우: 100% GPU 강제 (침묵 폴백 금지, 미지원 시 Fail-Fast)
     if req in ("vulkan", "gpu"):
-        # Every explicit GPU request needs ameva-runtime (AMUDA); no CPU fallback.
+        # Every explicit GPU request needs amv-runtime (AMUDA); no CPU fallback.
         _require_gpu_runtime(req)
-        # Check native Vulkan availability via ameva-runtime Adapter or Vulkan probe
+        # Check native Vulkan availability via amv-runtime Adapter or Vulkan probe
         try:
             try:
                 from ameva_runtime.adapters.llamacpp import LlamaCppAdapter
@@ -421,7 +421,7 @@ def resolve_device_backend(requested_device: str, requested_ngl: Optional[int] =
                 return "vulkan", ngl_target
         except Exception as ctx_err:
             raise TermuxLlamaError(
-                f"[ERROR: AMEVA-LLAMA-E002] Vulkan GPU acceleration failed in ameva-runtime:\n{type(ctx_err).__name__}: {ctx_err}\n"
+                f"[ERROR: AMEVA-LLAMA-E002] Vulkan GPU acceleration failed in amv-runtime:\n{type(ctx_err).__name__}: {ctx_err}\n"
                 f"Execution halted strictly under Zero-Silent-Fallback policy."
             ) from ctx_err
 
@@ -448,14 +448,14 @@ def resolve_device_backend(requested_device: str, requested_ngl: Optional[int] =
     # 1순위: GPU 우선 검사 -> int_dot 감지 -> int_dot 지원 시 GPU, 미지원 시 CPU 안전 실행
     if req == "auto":
         if ameva_mod is None:
-            _note_cpu_instead("ameva-runtime (AMUDA) is not installed")
+            _note_cpu_instead("amv-runtime (AMUDA) is not installed")
             return "cpu", 0
         try:
             from ameva_runtime.router import SmartRouter
             plan = SmartRouter().route_for_llm(requested_backend=None, requested_ngl=requested_ngl)
             mapped_backend = "cpu" if plan.backend in ("cpu", "cpu_neon") else plan.backend
             effective_ngl = requested_ngl if requested_ngl is not None else plan.ngl
-            logger.info("Auto-detected optimal backend via ameva-runtime: %s (ngl=%s)", mapped_backend, effective_ngl)
+            logger.info("Auto-detected optimal backend via amv-runtime: %s (ngl=%s)", mapped_backend, effective_ngl)
             return mapped_backend, effective_ngl
         except Exception as e:
             _note_cpu_instead("GPU routing failed (%s)" % e)
