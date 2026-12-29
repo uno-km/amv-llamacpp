@@ -1,59 +1,45 @@
-/**
- * Copyright (c) 2026 Uno Kim / AMEVA Foundation. All rights reserved.
- * SPDX-License-Identifier: Apache-2.0 OR Commercial-License
- */
 "use strict";
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ModelManager = exports.CURATED_MODELS = void 0;
+/**
+ * Copyright (c) 2026 Uno Kim / AMEVA Foundation. All rights reserved.
+ * SPDX-License-Identifier: Apache-2.0 OR Commercial-License
+ */
+const node_crypto_1 = require("node:crypto");
 const node_fs_1 = __importDefault(require("node:fs"));
 const node_path_1 = __importDefault(require("node:path"));
 const node_os_1 = __importDefault(require("node:os"));
 const exceptions_js_1 = require("./exceptions.js");
-exports.CURATED_MODELS = {
-    "qwen2.5-0.5b-instruct": {
-        name: "qwen2.5-0.5b-instruct",
-        repoId: "Qwen/Qwen2.5-0.5B-Instruct-GGUF",
-        filename: "qwen2.5-0.5b-instruct-q4_k_m.gguf",
-        sizeMb: 398.0,
-        quantType: "Q4_K_M",
-        description: "Ultra-lightweight Qwen 2.5 0.5B model for mobile devices."
-    },
-    "qwen2.5-1.5b-instruct": {
-        name: "qwen2.5-1.5b-instruct",
-        repoId: "Qwen/Qwen2.5-1.5B-Instruct-GGUF",
-        filename: "qwen2.5-1.5b-instruct-q4_k_m.gguf",
-        sizeMb: 986.0,
-        quantType: "Q4_K_M",
-        description: "Balanced Qwen 2.5 1.5B model for ARM64 edge inference."
-    },
-    "qwen2.5-3b-instruct": {
-        name: "qwen2.5-3b-instruct",
-        repoId: "Qwen/Qwen2.5-3B-Instruct-GGUF",
-        filename: "qwen2.5-3b-instruct-q4_k_m.gguf",
-        sizeMb: 1930.0,
-        quantType: "Q4_K_M",
-        description: "High-capability Qwen 2.5 3B model."
-    },
-    "llama-3.2-1b-instruct": {
-        name: "llama-3.2-1b-instruct",
-        repoId: "bartowski/Llama-3.2-1B-Instruct-GGUF",
-        filename: "Llama-3.2-1B-Instruct-Q4_K_M.gguf",
-        sizeMb: 881.0,
-        quantType: "Q4_K_M",
-        description: "Meta Llama 3.2 1B Instruct model."
-    },
-    "llama-3.2-3b-instruct": {
-        name: "llama-3.2-3b-instruct",
-        repoId: "bartowski/Llama-3.2-3B-Instruct-GGUF",
-        filename: "Llama-3.2-3B-Instruct-Q4_K_M.gguf",
-        sizeMb: 2020.0,
-        quantType: "Q4_K_M",
-        description: "Meta Llama 3.2 3B Instruct model."
+/** The model list that the Python package uses too. */
+function registryModels() {
+    const registry = JSON.parse(node_fs_1.default.readFileSync(node_path_1.default.join(__dirname, "..", "..", "registry", "models.json"), "utf-8"));
+    const models = {};
+    for (const [name, item] of Object.entries(registry.models)) {
+        models[name] = {
+            name,
+            repoId: item.repo_id,
+            filename: item.artifact_filename,
+            sizeMb: item.size_mb,
+            quantType: item.quant_type,
+            description: item.description,
+            revision: item.repo_revision,
+            sha256: item.artifact_sha256,
+            licenseId: item.license_id,
+            licenseUrl: item.license_url
+        };
     }
-};
+    return models;
+}
+exports.CURATED_MODELS = registryModels();
+async function sha256Of(file) {
+    const hash = (0, node_crypto_1.createHash)("sha256");
+    for await (const chunk of node_fs_1.default.createReadStream(file, { highWaterMark: 1024 * 1024 }))
+        hash.update(chunk);
+    return hash.digest("hex");
+}
 /** The directory of `amv-llama download` (config.py of the Python package). */
 function pythonModelsDir() {
     const cache = process.env.XDG_CACHE_HOME || node_path_1.default.join(node_os_1.default.homedir(), ".cache");
@@ -98,33 +84,104 @@ class ModelManager {
     get(modelIdentifier) {
         return this.resolveModelPath(modelIdentifier);
     }
+    /**
+     * Downloads a model of the list (`alias`) or any GGUF file of Hugging Face (`repoId`, `filename`).
+     * The file is written while it arrives and gets its name when it is complete and its checksum fits.
+     */
     async download(options) {
         let repoId = options.repoId || "";
         let filename = options.filename || "";
-        if (options.alias && exports.CURATED_MODELS[options.alias.toLowerCase()]) {
-            const item = exports.CURATED_MODELS[options.alias.toLowerCase()];
-            repoId = item.repoId;
-            filename = item.filename;
+        let revision = options.revision || "main";
+        let expected = options.sha256?.toLowerCase();
+        let modelId = "";
+        let quantType = "unknown";
+        let licenseId = "unknown";
+        if (options.alias) {
+            const item = exports.CURATED_MODELS[options.alias.trim().toLowerCase()];
+            if (!item) {
+                throw new Error(`Unknown model '${options.alias}'. Known models: ${Object.keys(exports.CURATED_MODELS).join(", ")}. Give repoId and filename for others.`);
+            }
+            ({ repoId, filename, quantType, licenseId } = item);
+            modelId = item.name;
+            revision = options.revision || item.revision;
+            // The checksum of the list belongs to the version of the list.
+            if (!expected && revision === item.revision)
+                expected = item.sha256;
+            console.log(`[amv-llamacpp] License of ${item.name}: ${item.licenseId} (${item.licenseUrl})`);
         }
         if (!repoId || !filename) {
             throw new Error("Both repoId and filename (or a valid alias) are required.");
         }
+        modelId = modelId || node_path_1.default.basename(filename, ".gguf");
         const destination = node_path_1.default.join(this.modelsDir, filename);
         const existing = this.searchDirs.map((dir) => node_path_1.default.join(dir, filename)).find((file) => node_fs_1.default.existsSync(file));
         if (existing) {
+            if (expected) {
+                const found = await sha256Of(existing);
+                if (found !== expected) {
+                    throw new Error(`'${existing}' is not the expected file: its checksum is ${found}, not ${expected}. Remove it to download it again.`);
+                }
+                // The server of the Python package loads a model only with this record.
+                if (!node_fs_1.default.existsSync(`${existing}.manifest.json`))
+                    this.writeManifest(existing, { modelId, repoId, revision, sha256: found, quantType, licenseId });
+            }
             console.log(`[amv-llamacpp] Model '${filename}' is already downloaded at ${existing}`);
             return existing;
         }
-        const downloadUrl = `https://huggingface.co/${repoId}/resolve/main/${filename}`;
+        const downloadUrl = `https://huggingface.co/${repoId}/resolve/${revision}/${filename}`;
         console.log(`[amv-llamacpp] Downloading ${filename} from ${downloadUrl}...`);
-        const response = await fetch(downloadUrl);
-        if (!response.ok) {
-            throw new Error(`Failed to download model from ${downloadUrl}: ${response.statusText}`);
+        const response = await fetch(downloadUrl, { headers: { "Accept-Encoding": "identity" } });
+        if (!response.ok || !response.body) {
+            throw new Error(`Failed to download model from ${downloadUrl}: HTTP ${response.status} ${response.statusText}`);
         }
-        const buffer = Buffer.from(await response.arrayBuffer());
-        node_fs_1.default.writeFileSync(destination, buffer);
+        // Not the name of the Python download, which continues its own partial files.
+        const partial = `${destination}.${process.pid}.download`;
+        const announced = Number(response.headers.get("content-length")) || 0;
+        const hash = (0, node_crypto_1.createHash)("sha256");
+        let received = 0;
+        node_fs_1.default.mkdirSync(node_path_1.default.dirname(destination), { recursive: true });
+        const file = await node_fs_1.default.promises.open(partial, "w");
+        try {
+            try {
+                for await (const chunk of response.body) {
+                    hash.update(chunk);
+                    await file.writeFile(chunk);
+                    received += chunk.byteLength;
+                }
+                await file.sync();
+            }
+            finally {
+                await file.close();
+            }
+            if (announced && received !== announced) {
+                throw new Error(`The download of ${filename} ended early: ${received} of ${announced} bytes.`);
+            }
+            const sha256 = hash.digest("hex");
+            if (expected && sha256 !== expected) {
+                throw new Error(`The checksum of ${filename} does not fit: ${sha256} instead of ${expected}. The file was not kept.`);
+            }
+            node_fs_1.default.renameSync(partial, destination);
+            this.writeManifest(destination, { modelId, repoId, revision, sha256, quantType, licenseId });
+        }
+        catch (error) {
+            node_fs_1.default.rmSync(partial, { force: true });
+            throw error;
+        }
         console.log(`[amv-llamacpp] Model saved to ${destination}`);
         return destination;
+    }
+    /** The same record as `amv-llama download` writes. */
+    writeManifest(file, about) {
+        node_fs_1.default.writeFileSync(`${file}.manifest.json`, JSON.stringify({
+            artifact_filename: node_path_1.default.basename(file),
+            license_id: about.licenseId,
+            model_id: about.modelId,
+            quant_type: about.quantType,
+            repo_id: about.repoId,
+            repo_revision: about.revision,
+            sha256: about.sha256,
+            size_bytes: node_fs_1.default.statSync(file).size
+        }));
     }
     listLocalModels() {
         const found = new Map();

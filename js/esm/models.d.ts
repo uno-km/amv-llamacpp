@@ -1,7 +1,3 @@
-/**
- * Copyright (c) 2026 Uno Kim / AMEVA Foundation. All rights reserved.
- * SPDX-License-Identifier: Apache-2.0 OR Commercial-License
- */
 export interface ModelInfo {
     name: string;
     repoId: string;
@@ -9,6 +5,11 @@ export interface ModelInfo {
     sizeMb: number;
     quantType: string;
     description: string;
+    /** The version in the repository that the checksum belongs to. */
+    revision: string;
+    sha256?: string;
+    licenseId: string;
+    licenseUrl: string;
 }
 export declare const CURATED_MODELS: Record<string, ModelInfo>;
 export declare class ModelManager {
@@ -17,12 +18,19 @@ export declare class ModelManager {
     constructor(modelsDir?: string);
     resolveModelPath(modelIdentifier: string): string;
     get(modelIdentifier: string): string;
+    /**
+     * Downloads a model of the list (`alias`) or any GGUF file of Hugging Face (`repoId`, `filename`).
+     * The file is written while it arrives and gets its name when it is complete and its checksum fits.
+     */
     download(options: {
         repoId?: string;
         filename?: string;
         alias?: string;
+        revision?: string;
         sha256?: string;
     }): Promise<string>;
+    /** The same record as `amv-llama download` writes. */
+    private writeManifest;
     listLocalModels(): Array<{
         filename: string;
         path: string;

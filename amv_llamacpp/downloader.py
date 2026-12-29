@@ -295,6 +295,12 @@ class ModelManager:
                     with requests.get(download_url, stream=True, headers=headers, timeout=30) as resp:
                         if resp.status_code == 404:
                             raise TermuxLlamaError(f"Model not found at {download_url} (HTTP 404).")
+                        if resp.status_code in (401, 403):
+                            raise TermuxLlamaError(f"No access to {download_url} (HTTP {resp.status_code}): the model "
+                                                   f"needs a login or its license must be accepted on its page.")
+                        if resp.status_code not in (200, 206, 416):
+                            # Too many requests or a fault of the server: keep what is there and try again.
+                            raise requests.exceptions.HTTPError(f"HTTP {resp.status_code} {resp.reason}")
 
                         current_etag = resp.headers.get("etag", "")
                         content_encoding = resp.headers.get("content-encoding")
@@ -312,12 +318,10 @@ class ModelManager:
                             if downloaded_bytes > 0:
                                 print("[amv-llamacpp] Range 416 returned. Validating part file integrity...")
                                 if expected_size and downloaded_bytes != expected_size:
-                                    print("[amv-llamacpp] Size mismatch on 416. Resetting part file...")
                                     part_file.unlink(missing_ok=True)
                                     meta_file.unlink(missing_ok=True)
-                                    downloaded_bytes = 0
-                                    total_size = 0
-                                    write_mode = "wb"
+                                    raise requests.exceptions.ConnectionError(
+                                        "the partial file does not belong to this model; starting anew")
                                 else:
                                     final_sha = compute_sha256(part_file)
                                     if expected_sha256 and not hmac.compare_digest(final_sha.lower(), expected_sha256.lower()):
@@ -329,9 +333,7 @@ class ModelManager:
                             else:
                                 part_file.unlink(missing_ok=True)
                                 meta_file.unlink(missing_ok=True)
-                                downloaded_bytes = 0
-                                total_size = 0
-                                write_mode = "wb"
+                                raise requests.exceptions.ConnectionError("the server refused the start of the file")
                         else:
                             if downloaded_bytes > 0:
                                 print("[amv-llamacpp] Server responded with 200 OK. Resetting part file to 0.")
@@ -368,11 +370,15 @@ class ModelManager:
                                         f.write(chunk)
                                         bar.update(len(chunk))
 
+                            if total_size and part_file.stat().st_size != total_size:
+                                raise requests.exceptions.ConnectionError(
+                                    f"the connection ended at {part_file.stat().st_size:,} of {total_size:,} bytes")
+
                     success = True
                     break
 
                 except (requests.exceptions.RequestException, Exception) as stream_err:
-                    if isinstance(stream_err, TermuxLlamaError) and "HTTP 404" in str(stream_err):
+                    if isinstance(stream_err, TermuxLlamaError) and "(HTTP 4" in str(stream_err):
                         raise stream_err
                     if attempt >= max_retries:
                         raise TermuxLlamaError(

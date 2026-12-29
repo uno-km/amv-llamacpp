@@ -9,6 +9,8 @@
 - `amv-llama register FILE` lets the server load a GGUF file of your own. It writes the manifest that `serve` asks for; there was no way to make one. From then on the server refuses the file if it changes.
 
 ### Fixed
+- Downloads: when the server was busy or refused the request, the part that was already there was thrown away and the message did not name the reason. Now a busy server is asked again, the download goes on where it stopped, and a refused one says that a login or the license is needed.
+- Node.js: `download()` held the whole model in memory (up to 2 GB), kept a cut file under the final name, ignored `sha256`, and wrote no record, so that `amv-llama serve` refused the model. It writes to disk while receiving, checks length and checksum, and uses the model list of the Python package.
 - `serve --rpc` and `--tensor-split` were accepted and ignored: the server computed everything on one device. They work as in `run` now, also with `--daemon`, which did not pass `--runtime` on either.
 - `run --rpc` with the CPU gave the workers no layers, so they did nothing. They get all layers, or the number given with `--ngl`.
 - An engine without support for remote workers, such as the one that `amv-llama install` downloads, is named when `--rpc` is used. `amv-llama install --from-source` builds one with that support, and `rpc-server` for the workers.
