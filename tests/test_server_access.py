@@ -77,3 +77,10 @@ def test_the_network_is_open_only_when_asked_for(tmp_path):
         manager.serve(tmp_path / "missing.gguf", public_host="0.0.0.0", server_kit=module.server_kit(ServerOptions(log_dir="none")))
     with pytest.raises(module.ServerStartupError, match="does not exist"):  # it gets as far as the model
         manager.serve(tmp_path / "missing.gguf", public_host="0.0.0.0", server_kit=module.server_kit(ServerOptions(network="on", log_dir="none")))
+
+
+def test_new_access_options_do_not_join_a_running_server():
+    from amv_llamacpp.server import ServerConflictError, refuse_other_access
+    refuse_other_access(ServerOptions(), "http://127.0.0.1:8080")  # nothing special asked for: joining is fine
+    with pytest.raises(ServerConflictError, match="--api-key"):
+        refuse_other_access(ServerOptions(api_key="k"), "http://127.0.0.1:8080")

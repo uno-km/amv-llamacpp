@@ -87,6 +87,16 @@ SERVER_ACTIONS = {
 STATUS_POLLS = ("/health", "/v1/health")
 
 
+def refuse_other_access(options, endpoint):
+    """A server that runs keeps its own options. Joining it with a new key or new limits would only look protected."""
+    wanted = [name for name in ("api_key", "allow", "block", "rate_limit", "connector", "webhook") if getattr(options, name)]
+    if wanted:
+        raise ServerConflictError(
+            f"A server already runs at {endpoint} with its own options; {', '.join('--' + n.replace('_', '-') for n in wanted)} "
+            f"would not reach it. Stop it first: amv-llama stop"
+        )
+
+
 def server_kit(options):
     """Access, records and connectors for ServerManager.serve(server_kit=...)."""
     from amv_llamacpp._serverkit import ServerKit
@@ -813,6 +823,8 @@ class ServerManager:
                 )
 
                 if is_exact_match:
+                    if server_kit:
+                        refuse_other_access(server_kit.options, public_endpoint)
                     try:
                         resp = requests.get(f"{public_endpoint}/health", timeout=2)
                         if resp.status_code == 200:
