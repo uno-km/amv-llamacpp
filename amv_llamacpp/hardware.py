@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0 OR Commercial-License
 """Hardware detection, multi-source CPU feature verification, and safe preset mapping."""
 
+from __future__ import annotations
+
 import ctypes
 import logging
 import os

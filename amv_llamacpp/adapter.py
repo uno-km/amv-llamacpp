@@ -67,12 +67,12 @@ async def _engine_stream(engine: Engine, route: str, body: dict) -> AsyncIterato
 
     sock = None
     try:
-        sock, response = await asyncio.to_thread(open_response)
+        sock, response = await asyncio.get_running_loop().run_in_executor(None, open_response)
         if response.status != 200:
-            detail = (await asyncio.to_thread(response.read, 2000)).decode("utf-8", "replace")
+            detail = (await asyncio.get_running_loop().run_in_executor(None, response.read, 2000)).decode("utf-8", "replace")
             raise _engine_error("ENGINE_HTTP_ERROR", f"llama-server answered HTTP {response.status}: {detail}")
         while True:
-            line = await asyncio.to_thread(response.readline)
+            line = await asyncio.get_running_loop().run_in_executor(None, response.readline)
             if not line:
                 raise _engine_error("ENGINE_STREAM_TRUNCATED", "llama-server closed the stream before it finished")
             name, _, data = line.decode("utf-8").partition(":")
