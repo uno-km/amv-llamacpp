@@ -883,10 +883,16 @@ class ServerManager:
                 "-t", str(threads),
                 "-ngl", str(n_gpu_layers),
             ]
+            if n_gpu_layers > 0:
+                cmd.extend(["-fa", "0"])  # see LlamaRuntime.generate: wrong text with flash attention
+            else:
+                device = "cpu"  # with "-ngl 0" alone the engine still computes prompts on the GPU
 
             log_handle = open(self.logger.log_file, "a", encoding="utf-8")
             log_start = self.logger.log_file.stat().st_size
             env = self.runtime._prepare_env(device=device) if self.runtime and hasattr(self.runtime, "_prepare_env") else None
+            if env is None and n_gpu_layers <= 0:
+                env = dict(os.environ, GGML_VK_VISIBLE_DEVICES="")
             popen_kwargs = {
                 "stdout": log_handle,
                 "stderr": subprocess.STDOUT,

@@ -183,7 +183,7 @@ def cmd_serve(args):
             ctx_size=args.ctx,
             threads=args.threads,
             device=effective_device,
-            n_gpu_layers=getattr(args, "ngl", 0) or 0,
+            n_gpu_layers=getattr(args, "ngl", None),
         )
         print(f"\n[amv-llama] Server running at {server.endpoint} (Ctrl+C to stop)")
         while True:

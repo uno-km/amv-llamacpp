@@ -35,7 +35,7 @@ from amv_llamacpp.config import (
 )
 from amv_llamacpp.downloader import ModelManager
 from amv_llamacpp.crawler import HuggingFaceCrawler
-from amv_llamacpp.hardware import detect_hardware, HardwareProfile, resolve_device_backend, is_adreno_vulkan
+from amv_llamacpp.hardware import detect_hardware, HardwareProfile, resolve_device_backend
 from amv_llamacpp.exceptions import (
     RuntimeBuildError,
     TermuxLlamaError,
@@ -186,6 +186,12 @@ class LlamaRuntime:
         import shutil
         ext = ".exe" if sys.platform == "win32" else ""
 
+        # 0. A bin_dir that the caller chose comes before every known place
+        if self.bin_dir != Path(DEFAULT_BIN_DIR):
+            for own in (self.bin_dir / f"{binary_name}{ext}", self.bin_dir / binary_name):
+                if own.is_file():
+                    return own.resolve()
+
         # 1. Check in AMEVA distributed RPC runtime directory
         home = Path(os.environ.get("HOME", os.path.expanduser("~")))
         for rpc_p in (
@@ -242,7 +248,9 @@ class LlamaRuntime:
         # AMEVA Distributed RPC library path auto-discovery
         home = Path(os.environ.get("HOME", os.path.expanduser("~")))
         rpc_lib_dir = home / ".ameva" / "rpc_llama" / "bin"
-        if rpc_lib_dir.is_dir():
+        own_cli = self.get_binary_path("llama-cli")
+        uses_rpc_engine = own_cli is not None and Path(own_cli).parent == rpc_lib_dir.resolve()
+        if uses_rpc_engine:  # its libraries must not get into another engine
             ld = env.get("LD_LIBRARY_PATH", "")
             if str(rpc_lib_dir) not in ld:
                 env["LD_LIBRARY_PATH"] = f"{rpc_lib_dir}:{ld}".strip(":")
@@ -314,7 +322,7 @@ class LlamaRuntime:
                 raise TermuxLlamaError(f"AMEVA Vulkan Runtime initialization failed: {e}") from e
 
         # Ensure AMEVA RPC isolated library directory is prepended to LD_LIBRARY_PATH
-        if rpc_lib_dir.is_dir():
+        if uses_rpc_engine:
             ld = env.get("LD_LIBRARY_PATH", "")
             if not ld.startswith(str(rpc_lib_dir)):
                 env["LD_LIBRARY_PATH"] = f"{rpc_lib_dir}:{ld}".strip(":")
@@ -328,7 +336,7 @@ class LlamaRuntime:
         port: int = 8080,
         ctx_size: int = 2048,
         threads: Optional[int] = None,
-        n_gpu_layers: int = 0,
+        n_gpu_layers: Optional[int] = None,
         device: str = "auto",
         daemon: bool = False,
     ):
@@ -471,9 +479,9 @@ class LlamaRuntime:
             for rp in reverse_prompts:
                 cmd.extend(["-r", rp])
 
-            # Adreno FA0 defense: Only apply -fa 0 to Qualcomm Adreno GPUs to prevent shader timeouts.
-            # ARM Mali GPUs (e.g. Mali-G68) require Flash Attention to avoid Vulkan descriptor pool exhaustion.
-            if target_device != "cpu" and is_adreno_vulkan():
+            # With flash attention, which llama.cpp turns on by itself for a GPU, ggml-vulkan of this engine
+            # returns wrong text on Adreno and Mali. Without it: the right text, or an error on some Mali GPUs.
+            if target_device != "cpu":
                 cmd.extend(["-fa", "0"])
 
             if ctx_size is not None and ctx_size > 0:

@@ -376,8 +376,8 @@ def resolve_device_backend(requested_device: str, requested_ngl: Optional[int] =
     4. 'auto': Evaluates hardware intelligence:
               - Priority 1: Check Vulkan GPU availability.
               - If amv-runtime is available, queries SmartRouter.
-              - If int_dot == 0 on Mali (e.g. A53), auto-routes to pure CPU ('cpu', 0)
-                to prevent Turkish token attractor degeneration and numerical drift.
+              - On Mali GPUs auto-routes to pure CPU ('cpu', 0): the Vulkan backend of the engine is slower
+                there than the CPU and stops with larger models.
               - If GPU is unavailable, auto-routes to pure CPU ('cpu', 0).
     """
     import sys
@@ -452,8 +452,14 @@ def resolve_device_backend(requested_device: str, requested_ngl: Optional[int] =
             return "cpu", 0
         try:
             from ameva_runtime.router import SmartRouter
-            plan = SmartRouter().route_for_llm(requested_backend=None, requested_ngl=requested_ngl)
+            router = SmartRouter()
+            plan = router.route_for_llm(requested_backend=None, requested_ngl=requested_ngl)
             mapped_backend = "cpu" if plan.backend in ("cpu", "cpu_neon") else plan.backend
+            # The engine of this package computes with ggml-vulkan. Measured with Qwen2.5-0.5B Q4_K_M: Galaxy A35
+            # (Mali-G68) 3 t/s against 22 on the CPU, Galaxy S21 (Mali-G78) ends with a descriptor set assert.
+            if mapped_backend == "vulkan" and str(getattr(router.profile, "gpu_family", "")).lower() == "mali":
+                logger.info("Mali GPU: the CPU is faster with this engine; --device vulkan selects the GPU anyway")
+                return "cpu", 0
             effective_ngl = requested_ngl if requested_ngl is not None else plan.ngl
             logger.info("Auto-detected optimal backend via amv-runtime: %s (ngl=%s)", mapped_backend, effective_ngl)
             return mapped_backend, effective_ngl
@@ -525,13 +531,7 @@ def get_optimal_threads() -> int:
 
 
 def is_adreno_vulkan() -> bool:
-    """Check if the active Vulkan hardware device is Qualcomm Adreno.
-
-    Qualcomm Adreno 600 series GPUs require -fa 0 to prevent driver shader compilation timeouts.
-    Conversely, ARM Mali GPUs (e.g. Mali-G68 on Exynos 1280) require Flash Attention enabled;
-    forcing -fa 0 disables fused attention, leading to descriptor set pool exhaustion on
-    silicons lacking hardware integer dot products.
-    """
+    """Check if the active Vulkan hardware device is Qualcomm Adreno."""
     try:
         from ameva_runtime import vulkan as avr
         if hasattr(avr, "get_or_create_context"):

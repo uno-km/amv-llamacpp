@@ -92,6 +92,11 @@ class TestHardwareDetection(unittest.TestCase):
             backend, ngl = resolve_device_backend("auto", requested_ngl=77)
         self.assertEqual((backend, ngl), ("vulkan", 77))
 
+        router.SmartRouter.return_value.profile.gpu_family = "mali"  # wrong or slow text there; the CPU is better
+        with patch("amv_llamacpp.hardware._resolve_ameva_runtime", return_value=MagicMock()), \
+             patch.dict("sys.modules", {"ameva_runtime.router": router}):
+            self.assertEqual(resolve_device_backend("auto"), ("cpu", 0))
+
         with patch("amv_llamacpp.hardware._resolve_ameva_runtime", return_value=None):
             backend, ngl = resolve_device_backend("auto", requested_ngl=77)
         self.assertEqual((backend, ngl), ("cpu", 0))  # no runtime, no GPU
