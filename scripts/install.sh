@@ -113,7 +113,7 @@ if [ "$FROM_SOURCE" = "1" ]; then
     PINNED_BUILD=10639  # its tag is b10639; a shallow clone does not know the number
     UPSTREAM_URL="https://github.com/ggerganov/llama.cpp.git"
     BUILD_DIR="$(mktemp -d "${TMPDIR:-/tmp}/amv-llamacpp-src.XXXXXXXX")"
-    cleanup_src() { rm -rf -- "$BUILD_DIR"; }
+    cleanup_src() { rm -rf -- "$BUILD_DIR"; cleanup; }
     trap cleanup_src EXIT INT TERM HUP
 
     cd "$BUILD_DIR"
@@ -127,8 +127,7 @@ if [ "$FROM_SOURCE" = "1" ]; then
         -DCMAKE_BUILD_TYPE=Release
         -DGGML_VULKAN=OFF
         -DGGML_RPC=ON
-        -DCMAKE_INSTALL_RPATH="\$ORIGIN/../lib:\$ORIGIN"
-        -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON
+        -DBUILD_SHARED_LIBS=OFF  # complete programs: libraries of other engines in $PREFIX/lib have the same names
         -DGGML_BUILD_TESTS=OFF
         -DGGML_BUILD_EXAMPLES=OFF
         -DLLAMA_BUILD_SERVER=ON
@@ -138,11 +137,13 @@ if [ "$FROM_SOURCE" = "1" ]; then
     cmake "${CMAKE_ARGS[@]}"
     cmake --build build --target llama-server llama-cli ggml-rpc-server -j4
 
-    find build -name "*.so*" -type f -exec install -m 0755 {} "$PREFIX/lib/" \;
-    cp build/bin/llama-server "$PREFIX/bin/"
-    cp build/bin/llama-cli "$PREFIX/bin/"
-    cp build/bin/ggml-rpc-server "$PREFIX/bin/rpc-server"  # the name that amv-cluster looks for
-    chmod 0755 "$PREFIX/bin/llama-server" "$PREFIX/bin/llama-cli" "$PREFIX/bin/rpc-server"
+    for bin_name in llama-server llama-cli; do
+        "build/bin/$bin_name" --version >/dev/null 2>&1 || fail "The new $bin_name does not run on this device."
+        install -m 0755 "build/bin/$bin_name" "$PREFIX/bin/$bin_name"
+    done
+    "build/bin/ggml-rpc-server" --help >/dev/null 2>&1 || fail "The new rpc-server does not run on this device."
+    install -m 0755 build/bin/ggml-rpc-server "$PREFIX/bin/rpc-server"  # the name that amv-cluster looks for
+    ENGINE="llama.cpp b$PINNED_BUILD, built on this device"
 
     # Build receipts next to the programs, with their SHA-256 and the commit that was checked out
     for bin_name in llama-server llama-cli; do
@@ -153,7 +154,7 @@ if [ "$FROM_SOURCE" = "1" ]; then
     ln -sf "$PREFIX/bin/llama-cli" "$PREFIX/bin/amv-llama-cli"
     ln -sf "$PREFIX/bin/llama-server" "$PREFIX/bin/amv-llama-server"
 
-    printf '  [amv-llamacpp] Source compilation and verified installation complete.\n'
+    printf '  [amv-llamacpp] The engine was built, runs on this device and is installed.\n'
 fi
 
 # ==============================================================================
@@ -265,6 +266,7 @@ if [ "$FROM_SOURCE" != "1" ]; then
         ln -sf "$PREFIX/bin/llama-server" "$PREFIX/bin/amv-llama-server"
 
         rm -rf "$STAGING"
+        ENGINE="release $VERSION, llama.cpp $ENGINE_COMMIT"
         printf '  [amv-llamacpp] Prebuilt binary bundle successfully installed into %s/bin and %s/lib.\n' "$PREFIX" "$PREFIX"
     else
         printf '  [amv-llamacpp] Prebuilt binary bundle unavailable. Falling back to native on-device compilation...\n'
@@ -302,8 +304,7 @@ fi
 
 printf '================================================================================\n'
 printf '  [amv-llamacpp] Installation completed.\n'
-printf '  Version       : %s\n' "$VERSION"
+printf '  Engine        : %s\n' "$ENGINE"
 printf '  CLI Binaries  : %s/bin/llama-cli, %s/bin/llama-server, %s/bin/amv-llama\n' "$PREFIX" "$PREFIX" "$PREFIX"
-printf '  Libraries     : %s/lib/*.so\n' "$PREFIX"
 printf '  Models Root   : %s\n' "$MODELS_DIR"
 printf '================================================================================\n'

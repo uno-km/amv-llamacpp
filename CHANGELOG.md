@@ -9,7 +9,7 @@
 - `amv-llama register FILE` lets the server load a GGUF file of your own. It writes the manifest that `serve` asks for; there was no way to make one. From then on the server refuses the file if it changes.
 
 ### Fixed
-- `install.sh --from-source` failed after a long build: it took the newest web page of llama.cpp, which does not fit the pinned version. It takes the matching one.
+- `install.sh --from-source` failed after a long build: it took the newest web page of llama.cpp, which does not fit the pinned version. It takes the matching one. The programs it installed did not start either, because some of their libraries were left out; they are complete programs now, and the installer starts them before it reports success.
 - Python 3.14 on Android: one request with deep nesting ended the whole server, because a thread has only 1 MB of stack there. The threads get 8 MB now.
 - Models that `termux-llamacpp` 1.x had downloaded are found again. Since 2.0.0 they had to be downloaded once more.
 - Python 3.8, which the package names as supported, could not import it.

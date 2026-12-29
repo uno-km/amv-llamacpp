@@ -57,6 +57,13 @@ class InstallerTest(unittest.TestCase):
         script(tools / "uname", "echo aarch64")
         for name in ("python", "python3"):
             script(tools / name, "exit 0")
+        script(tools / "git", "exit 0")
+        script(tools / "cmake", '''echo "$@" >> cmake.log
+[ "$1" = --build ] || exit 0
+mkdir -p build/bin build/lib; echo x > build/lib/libggml.so.0.22.0; cp cmake.log "$PREFIX/cmake.log"
+for name in llama-server llama-cli ggml-rpc-server; do
+    printf '#!/bin/sh\\nexit %s\\n' "$([ "$name" = "$BROKEN" ] && echo 1 || echo 0)" > "build/bin/$name"; chmod 755 "build/bin/$name"
+done''')
         script(tools / "npm", f'echo "$@" >> "{(root / "npm.log").as_posix()}"')
         script(tools / "curl", f'''out=""
 url=""
@@ -106,6 +113,22 @@ esac''')
         self.assertIn('PINNED_COMMIT="%s"' % LLAMA_CPP_PINNED_COMMIT, text)
         self.assertRegex(text, r'PINNED_BUILD=\d+ ')
         self.assertIn('-DLLAMA_BUILD_NUMBER="$PINNED_BUILD"', text)
+
+    def test_source_build_installs_complete_programs_that_start(self):
+        """The programs of 2.0.x did not start: the build left some of their libraries behind."""
+        with tempfile.TemporaryDirectory() as directory:
+            done, prefix, _ = self.run_installer(directory, args=["--from-source"])
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            self.assertIn("-DBUILD_SHARED_LIBS=OFF", (prefix / "cmake.log").read_text())
+            self.assertEqual(list((prefix / "lib").iterdir()), [])  # nothing for other engines to stumble over
+            self.assertEqual([n for n in ("llama-server", "llama-cli", "rpc-server") if not (prefix / "bin" / n).exists()], [])
+            self.assertEqual([p.name for p in Path(directory).glob("amv-llamacpp-*")], [])
+        for broken in ("llama-server", "ggml-rpc-server"):
+            with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, BROKEN=broken):
+                done, prefix, _ = self.run_installer(directory, args=["--from-source"])
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn("does not run on this device", done.stderr)
+                self.assertFalse((prefix / "bin" / "llama-server.build-receipt.json").exists())
 
     def test_packaged_and_repository_scripts_are_the_same(self):
         self.assertEqual((ROOT / "scripts" / "install.sh").read_bytes(), (ROOT / "amv_llamacpp" / "scripts" / "install.sh").read_bytes())
