@@ -8,6 +8,7 @@
 - `serve` with a key or limits does not join a server that already runs at the same address with other options; it stops with a message.
 
 ### Fixed
+- `serve` that is interrupted while the model loads ends the engine too. It stayed in memory and kept its port.
 - Streamed answers through `serve` arrive piece by piece. The proxy waited for 1024 bytes before it passed anything on.
 - `pip install "amv-llamacpp[gpu]"` did not install `amv-device-sdk`, so every explicit GPU request stopped with an error. The extra now includes it, and the message names the right command.
 - With `amv-runtime` installed, `--device auto` took the GPU on some phones with a Mali GPU (measured on a Galaxy A35) and answered with nonsense such as `@@@@`. Two causes: flash attention stayed on, with which the Vulkan backend of the engine returns wrong text, and the Mali GPU was chosen although the CPU is faster there.

@@ -732,7 +732,7 @@ class ServerManager:
 
         manifest_path = model_path.with_suffix(model_path.suffix + ".manifest.json")
         if not manifest_path.is_file():
-            raise SecurityVerificationError(f"Required model manifest is missing: {manifest_path}")
+            raise SecurityVerificationError(f"Required model manifest is missing: {manifest_path}. 'amv-llama download' stores a model together with its manifest.")
 
         try:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -1008,7 +1008,7 @@ class ServerManager:
                 server_kit.start(public_host, public_port)
             return instance
 
-        except Exception as exc:
+        except BaseException as exc:  # Ctrl+C while the model loads must not leave the engine behind
             if process:
                 try:
                     process.terminate()
@@ -1036,6 +1036,6 @@ class ServerManager:
                 except (RuntimeError, TimeoutError) as _join_err:
                     logger.debug("Rollback proxy thread join error: %s", _join_err)
             self.lock_mgr.release()
-            if isinstance(exc, TermuxLlamaError):
-                raise exc
+            if isinstance(exc, TermuxLlamaError) or not isinstance(exc, Exception):
+                raise
             raise ServerStartupError(f"Failed to start reverse proxy server: {exc}") from exc

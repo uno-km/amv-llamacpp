@@ -114,6 +114,14 @@ class TestServerManager(unittest.TestCase):
             )
         self.assertIn("unavailable", str(ctx.exception).lower())
 
+    def test_interrupt_while_the_model_loads_ends_the_engine(self):
+        self.mock_readiness_probe.side_effect = KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            self.server_mgr.serve(model_path=self.dummy_model, public_host="127.0.0.1", public_port=self.server_port, native_port=self.native_port)
+        self.mock_proc.terminate.assert_called_once()
+        self.assertTrue(self.server_mgr.lock_mgr.try_acquire())
+        self.server_mgr.lock_mgr.release()
+
     def test_missing_model_manifest_raises_security_error(self):
         """P0-3: Model file without manifest must be rejected."""
         unmanifested_model = self.work_dir / "raw.gguf"
