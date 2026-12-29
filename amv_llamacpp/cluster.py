@@ -8,6 +8,7 @@ Component: [LLAMA-CLUSTER]
 
 import socket
 import logging
+import subprocess
 from typing import List, Optional, Union, Dict, Any, Tuple
 
 from amv_llamacpp.exceptions import (
@@ -174,6 +175,43 @@ def resolve_auto_tensor_split(
             return servers, ",".join(str(s) for s in splits)
 
     return servers, tensor_split
+
+
+def require_rpc_engine(binary: Union[str, Path], env: Optional[Dict[str, str]] = None) -> None:
+    """The engine that 'amv-llama install' downloads is built without RPC. Say so instead of leaving it to its parser."""
+    try:
+        result = subprocess.run([str(binary), "--help"], capture_output=True, text=True, errors="replace",
+                                env=env, stdin=subprocess.DEVNULL, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ClusterConfigurationError(f"The engine {binary} does not answer: {exc}") from exc
+    if "--rpc" not in (result.stdout or "") + (result.stderr or ""):
+        raise ClusterConfigurationError(
+            f"--rpc needs an engine that was built with remote workers (llama.cpp with -DGGML_RPC=ON); {binary} was not. "
+            f"'amv-llama install --from-source' builds one on this device (CPU only; it takes a while)."
+        )
+
+
+def connect_cluster(
+    rpc: str, tensor_split: Optional[str], binary: Union[str, Path], env: Optional[Dict[str, str]] = None
+) -> Tuple[str, Optional[str], List[Any]]:
+    """Everything before an engine can use remote workers: the addresses for it, the split and the open tunnels."""
+    check_cluster_license()
+    require_rpc_engine(binary, env)
+    ensure_wakelock()
+    servers, tensor_split = resolve_auto_tensor_split(rpc, tensor_split)
+    if not servers:
+        raise ClusterConfigurationError("--rpc needs at least one address like 192.0.2.10:50052.")
+    verify_rpc_cluster_nodes(servers)
+    endpoints, tunnels = setup_cluster_guard_tunnels(servers)
+    return ",".join(endpoints or servers), tensor_split, tunnels
+
+
+def stop_tunnels(tunnels: List[Any]) -> None:
+    for tunnel in tunnels:
+        try:
+            tunnel.stop()
+        except Exception as exc:
+            logger.warning("[AMEVA-LLAMA-CLUSTER] A tunnel did not close: %s", exc)
 
 
 def verify_rpc_cluster_nodes(servers: List[str], timeout: float = 3.0) -> None:

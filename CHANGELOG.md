@@ -6,8 +6,12 @@
 - Connectors: `--connector FILE` adds own addresses, checks and actions in Python; `--webhook URL` sends every record to another program.
 - `--save-settings` keeps these options for the next start. All of it is described in `docs/SERVER.md`.
 - `serve` with a key or limits does not join a server that already runs at the same address with other options; it stops with a message.
+- `amv-llama register FILE` lets the server load a GGUF file of your own. It writes the manifest that `serve` asks for; there was no way to make one. From then on the server refuses the file if it changes.
 
 ### Fixed
+- `serve --rpc` and `--tensor-split` were accepted and ignored: the server computed everything on one device. They work as in `run` now, also with `--daemon`, which did not pass `--runtime` on either.
+- `run --rpc` with the CPU gave the workers no layers, so they did nothing. They get all layers, or the number given with `--ngl`.
+- An engine without support for remote workers, such as the one that `amv-llama install` downloads, is named when `--rpc` is used. `amv-llama install --from-source` builds one with that support, and `rpc-server` for the workers.
 - `serve` that is interrupted while the model loads ends the engine too. It stayed in memory and kept its port.
 - Streamed answers through `serve` arrive piece by piece. The proxy waited for 1024 bytes before it passed anything on.
 - `pip install "amv-llamacpp[gpu]"` did not install `amv-device-sdk`, so every explicit GPU request stopped with an error. The extra now includes it, and the message names the right command.

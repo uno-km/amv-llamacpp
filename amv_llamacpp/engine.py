@@ -340,12 +340,15 @@ class LlamaRuntime:
         device: str = "auto",
         daemon: bool = False,
         options: Optional[Any] = None,
+        rpc: Optional[str] = None,
+        tensor_split: Optional[str] = None,
     ):
         """
         Start an OpenAI and amv-aichain compliant server instance using the resolved model.
 
         ``options`` (amv_llamacpp._serverkit.ServerOptions): who may connect, records and connectors.
         Without them the server is for this device only and keeps no records of its clients.
+        ``rpc`` ("host:port,host:port") and ``tensor_split``: other devices that compute layers, as in ``generate``.
 
         Raises:
             ModelNotFoundError: If the model file is not found.
@@ -356,17 +359,38 @@ class LlamaRuntime:
         resolved_model_path = self.models.get(model)
         server_mgr = ServerManager(runtime=self)
         backend, target_ngl = resolve_device_backend(device, n_gpu_layers)
-        return server_mgr.serve(
-            model_path=resolved_model_path,
-            host=host,
-            port=port,
-            ctx_size=ctx_size,
-            threads=threads or self.hw.recommended_threads,
-            n_gpu_layers=target_ngl if backend != "cpu" else 0,
-            device=backend,
-            daemon=daemon,
-            server_kit=kit,
-        )
+        if backend == "cpu":
+            target_ngl = 0
+        tunnels: List[Any] = []
+        cluster: Dict[str, Any] = {}
+        if rpc:
+            from amv_llamacpp.cluster import connect_cluster, stop_tunnels
+            binary = self.get_binary_path("llama-server")
+            if not binary:
+                raise RuntimeBuildError("Binary 'llama-server' not found. Install the engine first: amv-llama install")
+            rpc, tensor_split, tunnels = connect_cluster(rpc, tensor_split, binary, self._prepare_env(device="cpu"))
+            if backend == "cpu":  # the layers for the workers; this device computes the others
+                target_ngl = 99 if n_gpu_layers is None else n_gpu_layers
+            cluster = {"rpc": rpc, "tunnels": tunnels, "ready_timeout": 600.0}  # the workers get their layers over the network
+        if tensor_split:
+            cluster["tensor_split"] = tensor_split
+        try:
+            return server_mgr.serve(
+                model_path=resolved_model_path,
+                host=host,
+                port=port,
+                ctx_size=ctx_size,
+                threads=threads or self.hw.recommended_threads,
+                n_gpu_layers=target_ngl,
+                device=backend,
+                daemon=daemon,
+                server_kit=kit,
+                **cluster,
+            )
+        except BaseException:  # also Ctrl+C while the engine loads
+            if tunnels:
+                stop_tunnels(tunnels)
+            raise
 
     def prepare_env(self, device: str = "auto") -> Dict[str, str]:
         """Public accessor for official execution environment configuration with Vulkan/LD_LIBRARY_PATH."""
@@ -414,26 +438,7 @@ class LlamaRuntime:
             model = None
 
         # Cluster resolution and pre-flight validation
-        cluster_tunnels = []
-        if rpc:
-            from amv_llamacpp.cluster import (
-                ensure_wakelock,
-                check_cluster_license,
-                setup_cluster_guard_tunnels,
-                verify_rpc_cluster_nodes,
-                resolve_auto_tensor_split,
-            )
-            # Strict Exclusive Gating: Fail-Fast if ameva-cluster is not present
-            check_cluster_license()
-            ensure_wakelock()
-            servers, auto_ts = resolve_auto_tensor_split(rpc, tensor_split)
-            verify_rpc_cluster_nodes(servers)
-            if auto_ts:
-                tensor_split = auto_ts
-            # Establish authenticated loopback MasterTunnels for remote workers
-            tunnel_servers, cluster_tunnels = setup_cluster_guard_tunnels(servers)
-            if tunnel_servers:
-                rpc = ",".join(tunnel_servers)
+        cluster_tunnels: List[Any] = []
 
         backend, target_ngl = resolve_device_backend(device, n_gpu_layers)
         resolved_model_path = self.models.resolve_model_path(model)
@@ -469,6 +474,10 @@ class LlamaRuntime:
         def _clean_output(text: str) -> str:
             return _clean_cli_output(text, prompt)
 
+        if rpc:
+            from amv_llamacpp.cluster import connect_cluster, stop_tunnels
+            rpc, tensor_split, cluster_tunnels = connect_cluster(rpc, tensor_split, cli_bin, self._prepare_env(device="cpu"))
+
         def _run_cmd(target_device: str, gpu_layers: int) -> subprocess.CompletedProcess:
             env = self._prepare_env(device=target_device)
             cmd = [
@@ -487,7 +496,7 @@ class LlamaRuntime:
 
             # With flash attention, which llama.cpp turns on by itself for a GPU, ggml-vulkan of this engine
             # returns wrong text on Adreno and Mali. Without it: the right text, or an error on some Mali GPUs.
-            if target_device != "cpu":
+            if target_device != "cpu" or rpc:
                 cmd.extend(["-fa", "0"])
 
             if ctx_size is not None and ctx_size > 0:
@@ -547,16 +556,13 @@ class LlamaRuntime:
 
             # 3. CPU NEON Route
             else:
-                cpu_res = _run_cmd("cpu", 0)
+                cpu_res = _run_cmd("cpu", ngl_target if rpc else 0)  # the layers for the workers
                 if cpu_res.returncode != 0:
                     raise TermuxLlamaError(f"CPU NEON inference failed: {cpu_res.stderr}")
                 return _clean_output(cpu_res.stdout)
         finally:
-            for t in cluster_tunnels:
-                try:
-                    t.stop()
-                except Exception:
-                    pass
+            if cluster_tunnels:
+                stop_tunnels(cluster_tunnels)
 
     def generate_vlm(
         self,

@@ -68,6 +68,16 @@ def cmd_download(args):
         sys.exit(1)
 
 
+def cmd_register(args):
+    """Write the manifest that the server asks for, for a file that was not downloaded with this program."""
+    try:
+        path = ModelManager().register(args.file, model_id=args.id)
+    except (TermuxLlamaError, OSError) as e:
+        print(f"\n[Error] {e}", file=sys.stderr)
+        sys.exit(1)
+    print(f"[amv-llama] Registered. Start it with: amv-llama serve \"{path}\"")
+
+
 def cmd_serve(args):
     """Start OpenAI and amv-aichain compliant server."""
     from amv_llamacpp._serverkit import ServerOptionError, ServerOptions
@@ -94,6 +104,9 @@ def cmd_serve(args):
             cmd.extend(["--ngl", str(args.ngl)])
         if args.threads is not None:
             cmd.extend(["--threads", str(args.threads)])
+        for name in ("runtime", "rpc", "tensor_split"):
+            if getattr(args, name, None):
+                cmd.extend(["--" + name.replace("_", "-"), str(getattr(args, name))])
 
         log_dir = Path.home() / ".amv-llama" / "logs"
         log_dir.mkdir(parents=True, exist_ok=True)
@@ -196,6 +209,8 @@ def cmd_serve(args):
             device=effective_device,
             n_gpu_layers=getattr(args, "ngl", None),
             options=options,
+            rpc=getattr(args, "rpc", None),
+            tensor_split=getattr(args, "tensor_split", None),
         )
         print(f"\n[amv-llama] Server running at {server.endpoint} (Ctrl+C to stop)")
         while True:
@@ -493,6 +508,11 @@ def _main_impl():
     p_download.add_argument("--accept-license", action="store_true", help="Accept model community license (Gemma, LLaMA, etc.)")
     p_download.add_argument("--force", action="store_true", help="Force re-download")
 
+    # register
+    p_register = subparsers.add_parser("register", help="Let the server load a GGUF file of your own")
+    p_register.add_argument("file", help="Path of the .gguf file; its manifest is written next to it")
+    p_register.add_argument("--id", default=None, help="Name of the model in answers (default: the file name)")
+
     # serve
     p_serve = subparsers.add_parser("serve", help="Start OpenAI/amv-aichain server")
     p_serve.add_argument("model", nargs="?", default=None, help="Model filename, alias, or direct path (default: first cached model)")
@@ -571,6 +591,7 @@ def _main_impl():
     dispatch = {
         "install": cmd_install,
         "download": cmd_download,
+        "register": cmd_register,
         "serve": cmd_serve,
         "run": cmd_run,
         "stop": cmd_stop,

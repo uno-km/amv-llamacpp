@@ -122,6 +122,34 @@ class ModelManager:
         """Alias for resolve_model_path with automatic verification."""
         return self.resolve_model_path(model_identifier)
 
+    def register(self, path: Union[str, Path], model_id: Optional[str] = None) -> Path:
+        """Record name, size and checksum of a GGUF file of the user, so that the server loads it.
+
+        From then on the server refuses the file if it changes. Nothing is said about where it comes from.
+        """
+        path = Path(path).expanduser().resolve()
+        if not path.is_file() or path.suffix.lower() != ".gguf":
+            raise TermuxLlamaError(f"'{path}' is not an existing .gguf file.")
+        with open(path, "rb") as file:
+            if file.read(4) != b"GGUF":
+                raise TermuxLlamaError(f"'{path}' is not a GGUF model: its first four bytes are not 'GGUF'.")
+        manifest_path = path.with_suffix(path.suffix + ".manifest.json")
+        sha256 = compute_sha256(path)
+        if manifest_path.is_file():
+            try:
+                recorded = json.loads(manifest_path.read_text(encoding="utf-8"))
+                same = str(recorded["sha256"]).lower() == sha256
+            except (OSError, ValueError, KeyError, TypeError) as e:
+                raise TermuxLlamaError(f"'{manifest_path}' is unreadable ({type(e).__name__}). Remove it to register the file again.") from e
+            if not same:
+                raise TermuxLlamaError(f"The file differs from its manifest '{manifest_path}': it was changed or damaged. "
+                                       f"Remove the manifest if the change is yours.")
+            return path
+        atomic_save_json(manifest_path, build_model_manifest_payload(
+            model_path=path, model_id=model_id or path.stem, repo_id="local", revision="local", sha256=sha256,
+            quant_type="unknown", license_id="unknown", size_bytes=path.stat().st_size,
+        ))
+        return path
 
     def download(
         self,

@@ -15,7 +15,7 @@ import urllib.error
 import urllib.parse
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
-from typing import Optional, Union, Dict, Any, List, Callable
+from typing import Optional, Union, Dict, Any, List, Callable, Sequence
 import threading
 
 logger = logging.getLogger("amv_llamacpp.server")
@@ -591,6 +591,7 @@ class ServerInstance:
         self.endpoint = f"http://{public_host}:{public_port}"
         self.native_endpoint = f"http://{native_host}:{native_port}"
         self.server_kit = None
+        self.tunnels = []  # to the remote workers of this server
 
     @property
     def pid(self) -> int:
@@ -636,6 +637,11 @@ class ServerInstance:
                 except OSError as _kill_err:
                     logger.warning("Process kill failed: %s", _kill_err)
             self.process = None
+
+        if self.tunnels:
+            from amv_llamacpp.cluster import stop_tunnels
+            stop_tunnels(self.tunnels)
+            self.tunnels = []
 
         if self.log_handle:
             try:
@@ -715,6 +721,9 @@ class ServerManager:
         should_abort: Optional[Callable[[], bool]] = None,
         embedded: bool = False,
         server_kit: Optional[Any] = None,
+        rpc: Optional[str] = None,
+        tensor_split: Optional[str] = None,
+        tunnels: Sequence[Any] = (),
         **kwargs,
     ) -> ServerInstance:
         if "host" in kwargs:
@@ -732,7 +741,7 @@ class ServerManager:
 
         manifest_path = model_path.with_suffix(model_path.suffix + ".manifest.json")
         if not manifest_path.is_file():
-            raise SecurityVerificationError(f"Required model manifest is missing: {manifest_path}. 'amv-llama download' stores a model together with its manifest.")
+            raise SecurityVerificationError(f"Required model manifest is missing: {manifest_path}. 'amv-llama download' stores a model together with its manifest; for a file of your own, run: amv-llama register '{model_path}'")
 
         try:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -825,6 +834,9 @@ class ServerManager:
                 if is_exact_match:
                     if server_kit:
                         refuse_other_access(server_kit.options, public_endpoint)
+                    if rpc:
+                        raise ServerConflictError(f"A server already runs at {public_endpoint}; --rpc would not reach it. "
+                                                  f"Stop it first: amv-llama stop")
                     try:
                         resp = requests.get(f"{public_endpoint}/health", timeout=2)
                         if resp.status_code == 200:
@@ -924,13 +936,17 @@ class ServerManager:
             ]
             if n_gpu_layers > 0:
                 cmd.extend(["-fa", "0"])  # see LlamaRuntime.generate: wrong text with flash attention
-            else:
+            if rpc:
+                cmd.extend(["--rpc", rpc])
+            if tensor_split:
+                cmd.extend(["--tensor-split", str(tensor_split)])
+            if n_gpu_layers <= 0:
                 device = "cpu"  # with "-ngl 0" alone the engine still computes prompts on the GPU
 
             log_handle = open(self.logger.log_file, "a", encoding="utf-8")
             log_start = self.logger.log_file.stat().st_size
             env = self.runtime._prepare_env(device=device) if self.runtime and hasattr(self.runtime, "_prepare_env") else None
-            if env is None and n_gpu_layers <= 0:
+            if env is None and (n_gpu_layers <= 0 or device == "cpu"):
                 env = dict(os.environ, GGML_VK_VISIBLE_DEVICES="")
             popen_kwargs = {
                 "stdout": log_handle,
@@ -998,6 +1014,7 @@ class ServerManager:
                 log_handle=log_handle,
                 binary_verification=binary_verification,
             )
+            instance.tunnels = list(tunnels)
 
             time.sleep(0.1)
             print(f"[amv-llamacpp] Reverse Proxy active and ready at {public_endpoint}")

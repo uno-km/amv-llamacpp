@@ -68,6 +68,19 @@ server.stop();
 
 ---
 
+## A model file of your own
+
+```bash
+amv-llama register /path/to/my-model.gguf   # writes its checksum next to it, once
+amv-llama serve /path/to/my-model.gguf
+```
+
+The server loads a model only with this record, and refuses the file if it changes later. `amv-llama download` writes it by itself.
+
+## Several devices for one model
+
+`run` and `serve` give layers to other devices with `--rpc HOST:PORT,HOST:PORT`; `--ngl` sets how many layers leave this device (default: all) and `--tensor-split` how they are shared among the workers. This needs `pip install amv-cluster` and an engine with remote workers. The downloaded engine has no such support; `amv-llama install --from-source` builds one, with `rpc-server` for the workers.
+
 ## Access, records and connectors
 
 `amv-llama serve` serves this device only. `--network --api-key auto` opens it to other devices with a key. The terminal and a folder record who connects and what they do, and `--connector my_file.py` or `--webhook URL` add your own functions. All options: `docs/SERVER.md` in the repository, or `amv-llama serve --help`.

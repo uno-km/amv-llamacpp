@@ -76,6 +76,28 @@ class TestModelManager(unittest.TestCase):
             self.manager.download("llama-3.2-1b-instruct", accept_license=False)
         self.assertIn("requires accepting its community license", str(ctx.exception))
 
+    def test_a_file_of_the_user_can_be_registered(self):
+        import json
+        from amv_llamacpp.exceptions import TermuxLlamaError
+        own = self.models_dir / "own model.GGUF"
+        own.write_bytes(b"GGUF" + b"\0" * 100)
+        path = self.manager.register(own, model_id="mine")
+        manifest = self.models_dir / "own model.GGUF.manifest.json"
+        written = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual((written["artifact_filename"], written["model_id"], written["size_bytes"]), (path.name, "mine", 104))
+        self.assertEqual(written["sha256"], compute_sha256(own))
+        self.manager.register(own)  # again: nothing changes
+        self.assertEqual(json.loads(manifest.read_text(encoding="utf-8")), written)
+        own.write_bytes(b"GGUF" + b"\1" * 100)
+        with self.assertRaisesRegex(TermuxLlamaError, "differs from its manifest"):
+            self.manager.register(own)
+        for name, content in (("page.gguf", b"<html>"), ("model.bin", b"GGUF")):
+            (self.models_dir / name).write_bytes(content)
+            with self.assertRaises(TermuxLlamaError):
+                self.manager.register(self.models_dir / name)
+        with self.assertRaises(TermuxLlamaError):
+            self.manager.register(self.models_dir / "missing.gguf")
+
 
 if __name__ == "__main__":
     unittest.main()

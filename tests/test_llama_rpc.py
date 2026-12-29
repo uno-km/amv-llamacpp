@@ -101,6 +101,7 @@ def test_engine_generate_rpc_with_license_and_tunnels(tmp_path):
     with patch("amv_llamacpp.engine.resolve_device_backend", return_value=("cpu", 0)), \
          patch("amv_llamacpp.cluster.check_cluster_license"), \
          patch("amv_llamacpp.cluster.ensure_wakelock"), \
+         patch("amv_llamacpp.cluster.require_rpc_engine"), \
          patch("amv_llamacpp.cluster.verify_rpc_cluster_nodes"), \
          patch("amv_llamacpp.cluster.setup_cluster_guard_tunnels", return_value=(["127.0.0.1:51052"], [mock_tunnel])), \
          patch("subprocess.run") as mock_run:
@@ -124,6 +125,84 @@ def test_engine_generate_rpc_with_license_and_tunnels(tmp_path):
         # Confirms loopback tunnel endpoint replacement
         assert cmd_args[rpc_idx + 1] == "127.0.0.1:51052"
         assert "--tensor-split" in cmd_args
+        # The CPU of this device computes; without layers to offload the worker would do nothing
+        assert cmd_args[cmd_args.index("-ngl") + 1] == "99"
         # Confirms tunnel teardown on completion
         assert mock_tunnel.stop.call_count == 1
 
+
+@pytest.fixture
+def cluster(tmp_path, monkeypatch):
+    """A runtime whose engine, workers and tunnels are simulated."""
+    from amv_llamacpp import cluster as module
+    from amv_llamacpp.server import ServerManager
+    tunnel = MagicMock(local_port=51052)
+    monkeypatch.setattr(module, "check_cluster_license", lambda: None)
+    monkeypatch.setattr(module, "ensure_wakelock", lambda: True)
+    monkeypatch.setattr(module, "verify_rpc_cluster_nodes", lambda servers: None)
+    monkeypatch.setattr(module, "setup_cluster_guard_tunnels", lambda servers: (["127.0.0.1:51052"], [tunnel]))
+    engine = tmp_path / "llama-server"
+    engine.write_text("engine")
+    runtime = LlamaRuntime()
+    runtime.models.get = runtime.models.resolve_model_path = MagicMock(return_value=tmp_path / "m.gguf")
+    runtime.get_binary_path = MagicMock(return_value=engine)
+    help_text = MagicMock(return_value=MagicMock(stdout="--rpc SERVERS", stderr=""))
+    monkeypatch.setattr(module.subprocess, "run", help_text)
+    manager = MagicMock()
+    monkeypatch.setattr(ServerManager, "serve", lambda self, **settings: manager(**settings))
+    return MagicMock(runtime=runtime, tunnel=tunnel, help=help_text, manager=manager)
+
+
+@pytest.mark.parametrize("layers,wanted", [(None, 99), (12, 12)])
+def test_serve_reaches_the_workers(cluster, layers, wanted):
+    cluster.runtime.serve("m", device="cpu", n_gpu_layers=layers, rpc="192.0.2.10:50052", tensor_split="3,1")
+    settings = cluster.manager.call_args.kwargs
+    assert settings["rpc"] == "127.0.0.1:51052" and settings["tensor_split"] == "3,1"
+    assert settings["n_gpu_layers"] == wanted and settings["device"] == "cpu" and settings["tunnels"] == [cluster.tunnel]
+    cluster.tunnel.stop.assert_not_called()
+
+
+def test_serve_without_workers_is_as_before(cluster):
+    cluster.runtime.serve("m", device="cpu")
+    settings = cluster.manager.call_args.kwargs
+    assert settings["n_gpu_layers"] == 0 and not {"rpc", "tunnels", "tensor_split", "ready_timeout"} & set(settings)
+
+
+@pytest.mark.parametrize("error", [RuntimeError("x"), KeyboardInterrupt()])
+def test_a_failed_start_closes_the_tunnels(cluster, error):
+    cluster.manager.side_effect = error
+    with pytest.raises(type(error)):
+        cluster.runtime.serve("m", device="cpu", rpc="192.0.2.10:50052")
+    cluster.tunnel.stop.assert_called_once()
+
+
+def test_an_engine_without_remote_workers_is_named(cluster):
+    cluster.help.return_value.stdout = "--port N"
+    for start in (cluster.runtime.serve, cluster.runtime.generate):
+        with pytest.raises(ClusterConfigurationError, match="GGML_RPC"):
+            start(rpc="192.0.2.10:50052", device="cpu", **({"prompt": "x", "model": "m.gguf"} if start == cluster.runtime.generate else {"model": "m"}))
+    cluster.manager.assert_not_called()
+
+
+def test_the_server_command_and_the_end_of_the_tunnels(tmp_path):
+    from amv_llamacpp.server import ServerInstance
+    tunnel = MagicMock()
+    instance = ServerInstance("127.0.0.1", 1, "127.0.0.1", 2, tmp_path / "m", "m", "0")
+    instance.tunnels = [tunnel]
+    instance.stop()
+    instance.stop()
+    tunnel.stop.assert_called_once()
+
+
+def test_the_background_start_passes_everything_on(monkeypatch, tmp_path):
+    from amv_llamacpp import cli
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(sys, "argv", ["amv-llama", "serve", "m", "--daemon", "--rpc", "192.0.2.10:50052", "-ts", "3,1", "--runtime", "native"])
+    process = MagicMock(pid=1, returncode=3)
+    process.poll.return_value = 3
+    start = MagicMock(return_value=process)
+    monkeypatch.setattr(cli.subprocess, "Popen", start)
+    with pytest.raises(SystemExit):
+        cli.main()
+    command = " ".join(start.call_args.args[0])
+    assert "--rpc 192.0.2.10:50052" in command and "--tensor-split 3,1" in command and "--runtime native" in command

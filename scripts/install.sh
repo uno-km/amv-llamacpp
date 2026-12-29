@@ -125,6 +125,7 @@ if [ "$FROM_SOURCE" = "1" ]; then
         -B build -G Ninja
         -DCMAKE_BUILD_TYPE=Release
         -DGGML_VULKAN=OFF
+        -DGGML_RPC=ON
         -DCMAKE_INSTALL_RPATH="\$ORIGIN/../lib:\$ORIGIN"
         -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON
         -DGGML_BUILD_TESTS=OFF
@@ -133,12 +134,13 @@ if [ "$FROM_SOURCE" = "1" ]; then
     )
 
     cmake "${CMAKE_ARGS[@]}"
-    cmake --build build --target llama-server llama-cli -j4
+    cmake --build build --target llama-server llama-cli rpc-server -j4
 
     find build -name "*.so*" -type f -exec cp -a {} "$PREFIX/lib/" \; 2>/dev/null || true
     cp build/bin/llama-server "$PREFIX/bin/"
     cp build/bin/llama-cli "$PREFIX/bin/"
-    chmod 0755 "$PREFIX/bin/llama-server" "$PREFIX/bin/llama-cli"
+    cp build/bin/rpc-server "$PREFIX/bin/"
+    chmod 0755 "$PREFIX/bin/llama-server" "$PREFIX/bin/llama-cli" "$PREFIX/bin/rpc-server"
     chmod 0755 "$PREFIX/lib/"*.so* 2>/dev/null || true
 
     # Build receipts next to the programs, with their SHA-256 and the commit that was checked out
