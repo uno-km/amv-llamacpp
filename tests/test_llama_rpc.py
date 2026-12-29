@@ -206,3 +206,15 @@ def test_the_background_start_passes_everything_on(monkeypatch, tmp_path):
         cli.main()
     command = " ".join(start.call_args.args[0])
     assert "--rpc 192.0.2.10:50052" in command and "--tensor-split 3,1" in command and "--runtime native" in command
+
+
+def test_an_older_cluster_package_is_named():
+    class OldTunnel:  # amv-cluster 1.0.4 knew only a list of addresses
+        def __init__(self, remote_endpoints, base_local_port=51050, secret_key=None):
+            pass
+
+    guard = MagicMock()
+    guard.MasterTunnel = OldTunnel
+    with patch.dict(sys.modules, {"ameva_cluster": MagicMock(), "ameva_cluster.guard": guard}):
+        with pytest.raises(ClusterConfigurationError, match="1.0.5"):
+            setup_cluster_guard_tunnels(["192.0.2.10:50052"])

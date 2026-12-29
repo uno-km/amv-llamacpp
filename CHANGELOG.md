@@ -17,7 +17,7 @@
 - A checksum that could not be computed and the check for fast integer instructions ended in a `NameError`; so did `generate(model="...")` with a prompt in place of the model.
 - `serve --rpc` and `--tensor-split` were accepted and ignored: the server computed everything on one device. They work as in `run` now, also with `--daemon`, which did not pass `--runtime` on either.
 - `run --rpc` with the CPU gave the workers no layers, so they did nothing. They get all layers, or the number given with `--ngl`.
-- An engine without support for remote workers, such as the one that `amv-llama install` downloads, is named when `--rpc` is used. `amv-llama install --from-source` builds one with that support, and `rpc-server` for the workers.
+- An engine without support for remote workers, such as the one that `amv-llama install` downloads, is named when `--rpc` is used. `amv-llama install --from-source` builds one with that support, and `rpc-server` for the workers. An `amv-cluster` older than 1.0.5 is named as well.
 - `serve` that is interrupted while the model loads ends the engine too. It stayed in memory and kept its port.
 - Streamed answers through `serve` arrive piece by piece. The proxy waited for 1024 bytes before it passed anything on.
 - `pip install "amv-llamacpp[gpu]"` did not install `amv-device-sdk`, so every explicit GPU request stopped with an error. The extra now includes it, and the message names the right command.
@@ -240,4 +240,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ative_is_ready().
 
 ### Cleaned
-- Purged tracked uild/ directory and orphan .pyc cache files.
+- Purged tracked `build/` directory and orphan .pyc cache files.

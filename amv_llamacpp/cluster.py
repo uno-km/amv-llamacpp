@@ -74,7 +74,13 @@ def setup_cluster_guard_tunnels(
             tunnel_endpoints.append(endpoint)
             continue
 
-        tunnel = MasterTunnel(remote_host=host, remote_port=port, secret_key=secret_key)
+        try:
+            tunnel = MasterTunnel(remote_host=host, remote_port=port, secret_key=secret_key)
+        except TypeError as exc:
+            stop_tunnels(active_tunnels)
+            raise ClusterConfigurationError(
+                "This needs amv-cluster 1.0.5 or newer on all devices. Run: pip install -U amv-cluster"
+            ) from exc
         tunnel.start()
         active_tunnels.append(tunnel)
         local_ep = f"127.0.0.1:{tunnel.local_port}"

@@ -79,7 +79,7 @@ The server loads a model only with this record, and refuses the file if it chang
 
 ## Several devices for one model
 
-`run` and `serve` give layers to other devices with `--rpc HOST:PORT,HOST:PORT`; `--ngl` sets how many layers leave this device (default: all) and `--tensor-split` how they are shared among the workers. This needs `pip install amv-cluster` and an engine with remote workers. The downloaded engine has no such support; `amv-llama install --from-source` builds one, with `rpc-server` for the workers.
+`run` and `serve` give layers to other devices with `--rpc HOST:PORT,HOST:PORT`; `--ngl` sets how many layers leave this device (default: all) and `--tensor-split` how they are shared among the workers. This needs `pip install amv-cluster` and an engine with remote workers. The downloaded engine has no such support; `amv-llama install --from-source` builds one, with `rpc-server` for the workers. Start the workers with `ameva-cluster worker` and set the same `AMEVA_CLUSTER_KEY` on all devices. For a model that does not fit on one phone, `ameva-cluster master` also plans the layers from the free memory of every device.
 
 ## Access, records and connectors
 
