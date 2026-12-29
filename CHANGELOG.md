@@ -2,7 +2,7 @@
 
 ### Fixed
 - With `amv-runtime` installed, `--device auto` took the GPU on some phones with a Mali GPU (measured on a Galaxy A35) and answered with nonsense such as `@@@@`. Two causes: flash attention stayed on, with which the Vulkan backend of the engine returns wrong text, and the Mali GPU was chosen although the CPU is faster there.
-- `--device auto` uses the CPU on Mali GPUs. `--device vulkan` still selects the GPU: right answers on the Galaxy A35 (3 t/s against 22 on the CPU), an error on the Galaxy S21.
+- `--device auto` uses the CPU on Mali GPUs. `--device vulkan` still selects the GPU: right answers on the Galaxy A35 (4 tokens/s against 10 on the CPU), an error on the Galaxy S21.
 - `serve` has the same settings. `serve --device vulkan` without `--ngl` put no layer on the GPU; it now uses all of them, as `run` does.
 - A server without GPU layers computes prompts on the CPU too.
 - `bin_dir` of `RuntimeConfig` comes first when the engine is looked up; an older engine in `~/.ameva/rpc_llama` was taken instead, and its libraries were mixed into every other engine.

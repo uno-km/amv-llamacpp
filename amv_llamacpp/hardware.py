@@ -456,7 +456,7 @@ def resolve_device_backend(requested_device: str, requested_ngl: Optional[int] =
             plan = router.route_for_llm(requested_backend=None, requested_ngl=requested_ngl)
             mapped_backend = "cpu" if plan.backend in ("cpu", "cpu_neon") else plan.backend
             # The engine of this package computes with ggml-vulkan. Measured with Qwen2.5-0.5B Q4_K_M: Galaxy A35
-            # (Mali-G68) 3 t/s against 22 on the CPU, Galaxy S21 (Mali-G78) ends with a descriptor set assert.
+            # (Mali-G68) generates 4 t/s against 10 on the CPU, Galaxy S21 (Mali-G78) ends with a descriptor set assert.
             if mapped_backend == "vulkan" and str(getattr(router.profile, "gpu_family", "")).lower() == "mali":
                 logger.info("Mali GPU: the CPU is faster with this engine; --device vulkan selects the GPU anyway")
                 return "cpu", 0
