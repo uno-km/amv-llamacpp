@@ -19,6 +19,7 @@
 - `start_instance` starts a `llama-server` through the same verification as `serve` and reports `hot` only after the readiness probe; a failure is `failed` with the reason. `stop_instance` ends the process and waits for it. The engine ends with the process that started it. One engine at a time.
 - `infer` streams chat (`messages`) and completion (`prompt`) from the running engine; other capabilities are `OPERATION_NOT_SUPPORTED`.
 - `models` reports `active_model` and lists the downloaded files; the component uses the model and run directories of `config.py`.
+- `amv-llama stop` ends an engine of the orchestrator without ending the orchestrator.
 - `amv-llama instance start` and `model activate` are refused: an engine cannot outlive a one-shot command.
 
 ---

@@ -258,6 +258,15 @@ class ComponentEngineTest(unittest.IsolatedAsyncioTestCase):
             time.sleep(0.05)
         self.fail("the engine survived its owner")
 
+    async def test_amv_llama_stop_ends_the_engine_and_not_its_host(self):
+        from amv_llamacpp import cli, config
+        await self.start()
+        engine = self.control._engine.process.pid
+        killed = []
+        with patch.object(config, "DEFAULT_RUN_DIR", self.root / "run"), patch.object(cli.os, "kill", lambda pid, sig: killed.append(pid)):
+            cli.cmd_stop(None)
+        self.assertEqual(killed, [engine])
+
     def test_directories_are_those_of_config(self):
         from amv_llamacpp import config
         control = LlamaCppControl()

@@ -682,6 +682,7 @@ class ServerManager:
         device: str = "auto",
         ready_timeout: float = 60.0,
         should_abort: Optional[Callable[[], bool]] = None,
+        embedded: bool = False,
         **kwargs,
     ) -> ServerInstance:
         if "host" in kwargs:
@@ -833,6 +834,8 @@ class ServerManager:
             "binary_sha256": binary_sha256,
             "llama_cpp_commit": binary_verification.llama_cpp_commit,
             "trust_level": binary_verification.trust_level.value,
+            # True when the owner is a host process (orchestrator) that must outlive its engine.
+            "embedded": embedded,
             "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
         self.lock_mgr.write_metadata(lock_meta)

@@ -291,7 +291,8 @@ def cmd_stop(args):
     if metadata:
         if "native_pid" in metadata and int(metadata["native_pid"]) > 0:
             target_pids.add(int(metadata["native_pid"]))
-        if "lock_owner_pid" in metadata and int(metadata["lock_owner_pid"]) > 0:
+        # An embedded engine belongs to a running host such as the orchestrator: end the engine only.
+        if "lock_owner_pid" in metadata and int(metadata["lock_owner_pid"]) > 0 and not metadata.get("embedded"):
             target_pids.add(int(metadata["lock_owner_pid"]))
         if "supervisor_pid" in metadata and int(metadata["supervisor_pid"]) > 0:
             target_pids.add(int(metadata["supervisor_pid"]))
@@ -319,7 +320,7 @@ def cmd_stop(args):
             print(f"[amv-llama] PID {pid} is not running or already terminated: {e}")
 
     # 4. Clean up state
-    if lock_mgr.lock_file.exists():
+    if lock_mgr.lock_file.exists() and not (metadata or {}).get("embedded"):
         try:
             lock_mgr.lock_file.unlink(missing_ok=True)
             logger.debug("Cleaned up lock file: %s", lock_mgr.lock_file)

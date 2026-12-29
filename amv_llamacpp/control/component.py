@@ -445,6 +445,7 @@ class LlamaCppControl(ComponentControl):
                 device=backend,
                 ready_timeout=float(options.get("ready_timeout") or DEFAULT_READY_TIMEOUT),
                 should_abort=self._abort.is_set,
+                embedded=True,
             )
             if not server.is_owned:
                 raise _failure("ENGINE_BUSY", "a server for this model was already started by another process")
