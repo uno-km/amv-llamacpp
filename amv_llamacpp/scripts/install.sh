@@ -127,6 +127,7 @@ if [ "$FROM_SOURCE" = "1" ]; then
         -DCMAKE_BUILD_TYPE=Release
         -DGGML_VULKAN=OFF
         -DGGML_RPC=ON
+        -DGGML_OPENMP=OFF  # as in the presets; the engine has its own threads
         -DBUILD_SHARED_LIBS=OFF  # complete programs: libraries of other engines in $PREFIX/lib have the same names
         -DGGML_BUILD_TESTS=OFF
         -DGGML_BUILD_EXAMPLES=OFF

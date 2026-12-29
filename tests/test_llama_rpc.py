@@ -146,7 +146,7 @@ def cluster(tmp_path, monkeypatch):
     runtime = LlamaRuntime()
     runtime.models.get = runtime.models.resolve_model_path = MagicMock(return_value=tmp_path / "m.gguf")
     runtime.get_binary_path = MagicMock(return_value=engine)
-    help_text = MagicMock(return_value=MagicMock(stdout="--rpc SERVERS", stderr=""))
+    help_text = MagicMock(return_value=MagicMock(returncode=0, stdout="--rpc SERVERS", stderr=""))
     monkeypatch.setattr(module.subprocess, "run", help_text)
     manager = MagicMock()
     monkeypatch.setattr(ServerManager, "serve", lambda self, **settings: manager(**settings))
@@ -218,3 +218,12 @@ def test_an_older_cluster_package_is_named():
     with patch.dict(sys.modules, {"ameva_cluster": MagicMock(), "ameva_cluster.guard": guard}):
         with pytest.raises(ClusterConfigurationError, match="1.0.5"):
             setup_cluster_guard_tunnels(["192.0.2.10:50052"])
+
+
+def test_an_engine_that_does_not_start_is_not_called_one_without_workers():
+    from amv_llamacpp.cluster import require_rpc_engine
+
+    broken = MagicMock(returncode=1, stdout="", stderr='CANNOT LINK EXECUTABLE "llama-cli": library "libx.so" not found\nmore')
+    with patch("amv_llamacpp.cluster.subprocess.run", return_value=broken):
+        with pytest.raises(ClusterConfigurationError, match="does not start: CANNOT LINK"):
+            require_rpc_engine("llama-cli")

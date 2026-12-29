@@ -191,6 +191,9 @@ def require_rpc_engine(binary: Union[str, Path], env: Optional[Dict[str, str]] =
                                 env=env, stdin=subprocess.DEVNULL, timeout=30)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise ClusterConfigurationError(f"The engine {binary} does not answer: {exc}") from exc
+    if result.returncode != 0:
+        said = ((result.stderr or result.stdout or "").strip().splitlines() or [f"code {result.returncode}"])[0]
+        raise ClusterConfigurationError(f"The engine {binary} does not start: {said}")
     if "--rpc" not in (result.stdout or "") + (result.stderr or ""):
         raise ClusterConfigurationError(
             f"--rpc needs an engine that was built with remote workers (llama.cpp with -DGGML_RPC=ON); {binary} was not. "
