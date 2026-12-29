@@ -28,15 +28,15 @@ features:
   desc_ko: 디바이스 리소스를 최적화하고 ARM 옥타코어 빅.리틀 토폴로지를 자동 감지하여 빅코어(-t 4)에 전담 스케줄링합니다.
 - title_en: Strict 2-Tier Execution Mode
   title_ko: 디바이스 리소스 실행 모드
-  desc_en: Supports --device auto (SoC detection and deterministic routing) and --device cpu (zero-overhead direct forward pass).
+  desc_en: Supports --device auto (SoC detection and deterministic routing) and --device cpu (low-overhead direct forward pass).
   desc_ko: --device auto(SoC 상태 감지 및 자동 리소스 분기), --device cpu(순수 NEON 직결) 모드를 제공합니다.
 - title_en: OpenAI REST & SSE Streaming Supervisor
   title_ko: OpenAI 호환 REST/SSE 수퍼바이저
   desc_en: Built-in reverse proxy supervisor exposing /health, /v1/models, and /v1/chat/completions with real-time SSE streaming and loopback CORS isolation.
-  desc_ko: 내장 리버스 프록시 수퍼바이저가 /health, /v1/models, /v1/chat/completions REST 및 실시간 SSE 스트리밍 엔드포인트를 완벽 격리 제공합니다.
+  desc_ko: 내장 리버스 프록시 수퍼바이저가 /health, /v1/models, /v1/chat/completions REST 및 실시간 SSE 스트리밍 엔드포인트를 격리 제공합니다.
 - title_en: Automated Process Lifecycle & Cleanup
   title_ko: 엄격한 프로세스 수명주기 관리
-  desc_en: Guarantees 100% process termination on shutdown or error, with bounded health check polling and zero leftover orphaned daemon processes.
+  desc_en: Ends its processes on shutdown or error, with bounded health check polling and zero leftover orphaned daemon processes.
   desc_ko: 서버 종료나 예외 발생 시 전용 PID 추적 및 시그널 전파를 통해 백그라운드 좀비 프로세스를 0개로 완전 정리합니다.
 - title_en: Supply-Chain Cryptographic Integrity
   title_ko: 공급망 보안 및 암호학적 무결성
@@ -68,7 +68,7 @@ benchmarks_body: "<h3>1. Flagship Real-Device Samsung Galaxy S25 (Snapdragon 8 E
   \      <td><span class=\"status-badge active\">PASS</span></td>\n    </tr>\n  </tbody>\n</table>\n\n<h3>2. Samsung Galaxy S21 (Exynos 2100 / ARM Cortex-X1 & A78)</h3>\n<table class=\"data-table\">\n  <thead>\n    <tr><th>Hardware Mode</th><th>Execution Path</th><th>Prompt Speed</th><th>Generation Speed</th><th>Status</th></tr>\n  </thead>\n  <tbody>\n    <tr>\n      <td><strong>Pure CPU NEON Big-Core</strong></td>\n      <td><code>--device cpu -t 4</code></td>\n      <td><strong>72.0 tokens/sec</strong></td>\n      <td><strong>28.5 tokens/sec</strong></td>\n      <td><span class=\"status-badge active\">PASS (Fleet Record)</span></td>\n    </tr>\n  </tbody>\n</table>\n\n<h3>3. Samsung Galaxy A35 (Exynos 1380 / Mali-G68 GPU)</h3>\n<table class=\"data-table\">\n  <thead>\n    <tr><th>Interface Mode</th><th>Model</th><th>Prompt Speed</th><th>Generation Speed</th><th>Status</th></tr>\n  </thead>\n  <tbody>\n    <tr>\n      <td><strong>CLI Mode</strong> (<code>amv-llama run</code>)</td>\n\
   \      <td>Qwen 2.5 0.5B Instruct</td>\n      <td><strong>13.0 tokens/sec</strong></td>\n      <td><strong>3.9 tokens/sec</strong></td>\n      <td><span class=\"status-badge active\">PASS (Medium MatMul)</span></td>\n    </tr>\n    <tr>\n      <td><strong>Python SDK</strong> (<code>LlamaRuntime.generate</code>)</td>\n      <td>Qwen 2.5 0.5B Instruct</td>\n      <td><strong>13.9 tokens/sec</strong></td>\n      <td><strong>8.5 tokens/sec</strong></td>\n      <td><span class=\"status-badge active\">PASS</span></td>\n    </tr>\n  </tbody>\n</table>\n\n<h3>4. Samsung Galaxy S20+ (Snapdragon 865 / Adreno 650)</h3>\n<table class=\"data-table\">\n  <thead>\n    <tr><th>Model</th><th>Quantization</th><th>Cold Warmup</th><th>Prompt Speed</th><th>Generation Speed</th></tr>\n  </thead>\n  <tbody>\n    <tr>\n      <td><strong>Llama 3.2 1B Instruct</strong></td>\n      <td><code>Q4_K_M</code> (800 MB)</td>\n      <td>1.8s</td>\n      <td><strong>18.2 tokens/sec</strong></td>\n      <td><strong>16.5\
   \ tokens/sec</strong></td>\n    </tr>\n    <tr>\n      <td><strong>Llama 3.2 3B Instruct</strong></td>\n      <td><code>Q4_K_M</code> (1.92 GB)</td>\n      <td>2.3s</td>\n      <td><strong>16.2 tokens/sec</strong></td>\n      <td><strong>10.2 tokens/sec</strong></td>\n    </tr>\n  </tbody>\n</table>"
-advanced_parameters_body: "<h3>1. Device Backend & Acceleration Modes</h3>\n<table class=\"data-table\">\n  <thead>\n    <tr><th>CLI Flag</th><th>SDK Parameter</th><th>Default</th><th>Behavior</th></tr>\n  </thead>\n  <tbody>\n    <tr>\n      <td><code>--device vulkan</code></td>\n      <td><code>device=\"vulkan\"</code></td>\n      <td>-</td>\n      <td>Strict GPU shader acceleration mode with Fail-Fast protection (no CPU fallback).</td>\n    </tr>\n    <tr>\n      <td><code>--device auto</code></td>\n      <td><code>device=\"auto\"</code></td>\n      <td><strong>Recommended</strong></td>\n      <td>Intelligent 12-stage hardware probe with automatic CPU NEON fallback.</td>\n    </tr>\n    <tr>\n      <td><code>--device cpu</code></td>\n      <td><code>device=\"cpu\"</code></td>\n      <td>-</td>\n      <td>Bypasses Vulkan loader for 0ms direct pure-ARM64 NEON execution.</td>\n    </tr>\n  </tbody>\n</table>\n\n<h3>2. Core Thread Pinning & Thermal Mitigation</h3>\n<pre><code># Target 4 high-performance\
+advanced_parameters_body: "<h3>1. Device Backend & Acceleration Modes</h3>\n<table class=\"data-table\">\n  <thead>\n    <tr><th>CLI Flag</th><th>SDK Parameter</th><th>Default</th><th>Behavior</th></tr>\n  </thead>\n  <tbody>\n    <tr>\n      <td><code>--device vulkan</code></td>\n      <td><code>device=\"vulkan\"</code></td>\n      <td>-</td>\n      <td>Strict GPU shader acceleration mode with Fail-Fast protection (no CPU fallback).</td>\n    </tr>\n    <tr>\n      <td><code>--device auto</code></td>\n      <td><code>device=\"auto\"</code></td>\n      <td><strong>Recommended</strong></td>\n      <td>Intelligent 12-stage hardware probe with automatic CPU NEON fallback.</td>\n    </tr>\n    <tr>\n      <td><code>--device cpu</code></td>\n      <td><code>device=\"cpu\"</code></td>\n      <td>-</td>\n      <td>Bypasses Vulkan loader for direct pure-ARM64 NEON execution.</td>\n    </tr>\n  </tbody>\n</table>\n\n<h3>2. Core Thread Pinning & Thermal Mitigation</h3>\n<pre><code># Target 4 high-performance\
   \ big cores (Cortex-A78 / X-series)\namv-llama run -m models/Llama-3.2-1B.gguf --threads 4</code></pre>"
 changelog:
 - version: v1.5.0
@@ -105,7 +105,7 @@ changelog:
   type: Stable Release
   changes:
   - 'Unified AMEVA Vulkan HAL Integration: Deep binding with ameva-vulkan-runtime v1.1.0 utilizing Android Bionic Vulkan ICD (/system/lib64/libvulkan.so).'
-  - 'Strict 3-Tier Execution Mode: Added --device vulkan (Fail-Fast GPU compute), --device auto (transparent CPU recovery), and --device cpu (0ms direct NEON forward pass).'
+  - 'Strict 3-Tier Execution Mode: Added --device vulkan (Fail-Fast GPU compute), --device auto (transparent CPU recovery), and --device cpu (direct NEON forward pass).'
   - 'Dynamic Octa-Core Thread Tuning: Automatic detection of ARM big.LITTLE architectures (Exynos 1380, Snapdragon) injecting optimal big-core threads (-t 4).'
   - 'Dual Package Distribution: Synchronously released to Python PyPI (amv-llamacpp v1.2.0) and Node.js npm (amv-llamacpp v1.2.0).'
   - 'Real-Device Galaxy A35 Validation: End-to-end verification across CLI, Python SDK, Node.js npm, and background OpenAI REST server daemon.'
@@ -117,7 +117,7 @@ changelog:
   changes:
   - 'Ed25519 Public Key Verification: Cryptographic manifest verification with SHA-256 binary validation.'
   - 'Multi-Channel HuggingFace GGUF Crawler: Deep model discovery and automated quant downloader.'
-  - 'Process Supervisor Resilience: Guaranteed zero-zombie process termination with tracked PID ledger.'
+  - 'Process Supervisor Resilience: Process termination without leftover processes with tracked PID ledger.'
 - version: v1.0.2
   date: '2026-08-28'
   title: Bionic Dynamic Linker Stabilization & Dual-Ecosystem Publishing

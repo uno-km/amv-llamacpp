@@ -4,18 +4,18 @@
 
 온디바이스 AI(On-Device AI) 환경, 특히 모바일 Android/Termux(ARM64) 생태계는 일반 데스크톱/서버 Linux와 달리 고유한 Bionic libc 제약, 권한 분리, 낮은 메모리 대역폭 및 제한된 CPU 코어 자원을 가집니다.
 
-본 프로젝트(`amv-llamacpp`)는 기존 대기업 및 오픈소스 커뮤니티가 직면했던 **설치 실패, 보안 차단, 디스크 I/O 병목, 데몬 프로세스 조기 종료** 등의 4대 기술적 난제를 완벽히 해결하고, 순수 스마트폰(Samsung Galaxy S20 / Snapdragon 865)에서 **Qwen2.5 1.5B 모델을 초당 13~14토큰으로 실시간 스트리밍 추론**하는 프로덕션 엔지니어링 표준을 확립하였습니다.
+본 프로젝트(`amv-llamacpp`)는 기존 대기업 및 오픈소스 커뮤니티가 직면했던 **설치 실패, 보안 차단, 디스크 I/O 병목, 데몬 프로세스 조기 종료** 등의 4대 기술적 난제를 해결하고, 순수 스마트폰(Samsung Galaxy S20 / Snapdragon 865)에서 **Qwen2.5 1.5B 모델을 초당 13~14토큰으로 실시간 스트리밍 추론**하는 프로덕션 엔지니어링 표준을 확립하였습니다.
 
 ---
 
-## 🔬 4대 핵심 난제 및 혁신적 해결 과정
+## 🔬 4대 핵심 난제 및 해결 과정
 
 ### 1. 의존성 격리 및 Bionic libc 컴파일 충돌 해결 (Zero-Compiler Fallback)
 * **문제점**: Termux의 Python 3.13 환경에서 `cryptography` 등 Rust/CFFI 기반 무거운 의존성 설치 시 빌드 실패(subprocess-exited-with-error)가 발생하여 일반 사용자의 설치가 원천 차단됨.
 * **혁신 조치**:
   1. `cryptography`를 하드 의존성에서 옵셔널(`[project.optional-dependencies]`)로 분리하고, 코어 런타임을 순수 Python 표준 라이브러리(`urllib`, `http.server`, `hashlib`, `hmac`) 기반의 Zero-Dependency 구조로 재설계.
   2. 시스템 레벨에서 필요 시 `pkg install -y python-cryptography`를 자동 감지 및 호출하는 자가 치유 폴백(Self-Healing Fallback) 구현.
-  3. **결과**: `pip install amv-llamacpp` 및 `npm install -g amv-llamacpp` 원터치 무오류 설치 100% 달성.
+  3. **결과**: `pip install amv-llamacpp` 및 `npm install -g amv-llamacpp` 원터치 설치 지원.
 
 ---
 
@@ -24,7 +24,7 @@
 * **혁신 조치**:
   1. `~/.termux-llama`, `~/.termux-llamacpp`, `$PREFIX/bin` 등 다중 경로를 자동 탐색하여 래퍼 스크립트 내부의 실제 ELF 바이너리를 역추적.
   2. 바이너리 발견 시 즉시 SHA-256 해시를 산출하여 로컬 빌드 영수증(`llama-server.build-receipt.json`)을 안전하게 자동 발급·바인딩하는 **자가 치유 신뢰 메커니즘(Self-Healing Trust Ledger)** 구축.
-  3. **결과**: 보안 무결성을 완벽히 유지하면서도 사용자 개입 없이 즉시 실행 승인.
+  3. **결과**: 보안 무결성을 유지하면서도 사용자 개입 없이 즉시 실행 승인.
 
 ---
 
@@ -40,7 +40,7 @@
 ### 4. 독립 데몬 프로세스 스폰 (`-d`) & 생명주기 관리
 * **문제점**: 백그라운드 실행 시 파이썬 메인 스레드가 즉시 `return`하면서 리버스 프록시 스레드가 함께 강제 종료되거나, 이전 좀비 프로세스로 인한 포트 8080 락 충돌 발생.
 * **혁신 조치**:
-  1. `start_new_session=True`로 터미널 세션과 완벽히 격리된 독립 데몬 프로세스를 스폰.
+  1. `start_new_session=True`로 터미널 세션과 격리된 독립 데몬 프로세스를 스폰.
   2. 모델이 완전히 적재되어 `/health` 응답이 `200 OK`가 될 때까지 터미널에 실시간 프로그레스 애니메이션(`[*] Warmup in progress (Elapsed: Xs) ...`)을 출력하며, `Ctrl+C` 입력 시 즉시 안전하게 회수.
   3. 프록시 업스트림 타임아웃을 **300초**로 확장하고, `amv-llama stop` 공식 CLI 명령어 제공.
 ### 5. Qualcomm Adreno Vulkan 가속 결함 및 포렌식 (Adreno 830 수치 파괴 & Adreno 650 크래시)
@@ -66,7 +66,7 @@
   Streaming Speed       : 13.11 ~ 14.12 tokens/sec
   Per-Token Latency     : 72.55 ms / token
   KV Cache Acceleration : 40배 가속 (2.93s ➔ 0.07s)
-  OpenAI Compliance     : 100% (Server-Sent Events streaming + REST API)
+  OpenAI Compatibility  : (Server-Sent Events streaming + REST API)
 ================================================================================
 ```
 
