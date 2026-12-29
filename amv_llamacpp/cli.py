@@ -70,6 +70,13 @@ def cmd_download(args):
 
 def cmd_serve(args):
     """Start OpenAI and amv-aichain compliant server."""
+    from amv_llamacpp._serverkit import ServerOptionError, ServerOptions
+    try:
+        options = ServerOptions.from_args("amv-llamacpp", args)
+    except ServerOptionError as e:
+        print(f"\n[Error] {e}", file=sys.stderr)
+        sys.exit(2)
+    args.host = options.host(args.host)
     if getattr(args, "daemon", False):
         import shutil
         py_bin = sys.executable or "python3"
@@ -104,6 +111,7 @@ def cmd_serve(args):
         popen_kwargs = {
             "stdout": log_handle,
             "stderr": subprocess.STDOUT,
+            "env": dict(os.environ, **options.environment()),
         }
         if sys.platform != "win32":
             popen_kwargs["start_new_session"] = True
@@ -117,7 +125,9 @@ def cmd_serve(args):
         print(f"  Log File : {log_file}")
         print("================================================================================")
 
-        endpoint = f"http://{args.host}:{args.port}"
+        if options.key_was_made:
+            print(f"  Key      : {options.api_key}")
+        endpoint = f"http://{'127.0.0.1' if args.host == '0.0.0.0' else args.host}:{args.port}"
         print(f"[amv-llama] Loading model & initializing server at {endpoint}...")
         dots = [".", "..", "...", "....", "....."]
         ready = False
@@ -175,6 +185,7 @@ def cmd_serve(args):
     elif runtime_mode == "native" and effective_device == "auto":
         effective_device = "cpu"
 
+    server = None
     try:
         server = runtime.serve(
             model=args.model,
@@ -184,12 +195,18 @@ def cmd_serve(args):
             threads=args.threads,
             device=effective_device,
             n_gpu_layers=getattr(args, "ngl", None),
+            options=options,
         )
         print(f"\n[amv-llama] Server running at {server.endpoint} (Ctrl+C to stop)")
         while True:
             time.sleep(1)
     except KeyboardInterrupt:
         print("\n[amv-llama] Stopping server...")
+        if server is not None:
+            server.stop()
+    except ServerOptionError as e:
+        print(f"\n[Error] {e}", file=sys.stderr)
+        sys.exit(2)
     except RuntimeRequiredError:
         raise
     except TermuxLlamaError as e:
@@ -479,7 +496,9 @@ def _main_impl():
     # serve
     p_serve = subparsers.add_parser("serve", help="Start OpenAI/amv-aichain server")
     p_serve.add_argument("model", nargs="?", default=None, help="Model filename, alias, or direct path (default: first cached model)")
-    p_serve.add_argument("--host", default="127.0.0.1", help="Host address (default: 127.0.0.1)")
+    p_serve.add_argument("--host", default="127.0.0.1", help="Address to listen on (default: 127.0.0.1, this device only; see --network)")
+    from amv_llamacpp._serverkit import add_server_options
+    add_server_options(p_serve)
     p_serve.add_argument("--port", type=int, default=8080, help="Port (default: 8080)")
     p_serve.add_argument("--ctx", type=int, default=2048, help="Context length in tokens")
     p_serve.add_argument("--threads", type=int, default=None, help="CPU threads")

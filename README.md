@@ -68,6 +68,10 @@ server.stop();
 
 ---
 
+## Access, records and connectors
+
+`amv-llama serve` serves this device only. `--network --api-key auto` opens it to other devices with a key. The terminal and a folder record who connects and what they do, and `--connector my_file.py` or `--webhook URL` add your own functions. All options: `docs/SERVER.md` in the repository, or `amv-llama serve --help`.
+
 ## With amv-ai-orchestrator
 
 `pip install amv-ai-orchestrator`, then keep `amv-ai-orchestrator serve` running and, in a second session:

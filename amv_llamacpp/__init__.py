@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0 OR Commercial-License
 """amv-llamacpp: Universal GGUF Runtime, Model Manager & OpenAI Server for Android Termux & ARM64."""
 
-__version__ = "2.0.4"
+__version__ = "2.1.0"
 
 from amv_llamacpp.config import (
     RuntimeConfig,
@@ -43,7 +43,7 @@ from amv_llamacpp.exceptions import (
 )
 
 
-__version__ = "2.0.4"
+__version__ = "2.1.0"
 __author__ = "uno-km"
 
 __all__ = [

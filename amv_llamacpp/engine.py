@@ -339,15 +339,20 @@ class LlamaRuntime:
         n_gpu_layers: Optional[int] = None,
         device: str = "auto",
         daemon: bool = False,
+        options: Optional[Any] = None,
     ):
         """
         Start an OpenAI and amv-aichain compliant server instance using the resolved model.
 
+        ``options`` (amv_llamacpp._serverkit.ServerOptions): who may connect, records and connectors.
+        Without them the server is for this device only and keeps no records of its clients.
+
         Raises:
             ModelNotFoundError: If the model file is not found.
         """
-        from amv_llamacpp.server import ServerManager
+        from amv_llamacpp.server import ServerManager, server_kit
 
+        kit = server_kit(options) if options is not None else None
         resolved_model_path = self.models.get(model)
         server_mgr = ServerManager(runtime=self)
         backend, target_ngl = resolve_device_backend(device, n_gpu_layers)
@@ -360,6 +365,7 @@ class LlamaRuntime:
             n_gpu_layers=target_ngl if backend != "cpu" else 0,
             device=backend,
             daemon=daemon,
+            server_kit=kit,
         )
 
     def prepare_env(self, device: str = "auto") -> Dict[str, str]:

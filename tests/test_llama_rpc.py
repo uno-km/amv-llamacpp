@@ -100,6 +100,7 @@ def test_engine_generate_rpc_with_license_and_tunnels(tmp_path):
 
     with patch("amv_llamacpp.engine.resolve_device_backend", return_value=("cpu", 0)), \
          patch("amv_llamacpp.cluster.check_cluster_license"), \
+         patch("amv_llamacpp.cluster.ensure_wakelock"), \
          patch("amv_llamacpp.cluster.verify_rpc_cluster_nodes"), \
          patch("amv_llamacpp.cluster.setup_cluster_guard_tunnels", return_value=(["127.0.0.1:51052"], [mock_tunnel])), \
          patch("subprocess.run") as mock_run:

@@ -1,6 +1,13 @@
-# v2.0.4 (unreleased) — Right answers with a GPU engine
+# v2.1.0 (2026-12-30) — access control, records and connectors for the server
+
+### Added
+- `amv-llama serve --network on|off` opens the server to other devices or closes it. `--api-key` (`auto` makes one), `--allow`, `--block` and `--rate-limit` say who may use it.
+- The terminal shows who connects and what they do, with a summary at the end. The same records are kept in a folder (`--log-dir`, `--log-days`, `--log-max-mb`); `--access-log off|short|full` and `--log-content` set how much.
+- Connectors: `--connector FILE` adds own addresses, checks and actions in Python; `--webhook URL` sends every record to another program.
+- `--save-settings` keeps these options for the next start. All of it is described in `docs/SERVER.md`.
 
 ### Fixed
+- Streamed answers through `serve` arrive piece by piece. The proxy waited for 1024 bytes before it passed anything on.
 - `pip install "amv-llamacpp[gpu]"` did not install `amv-device-sdk`, so every explicit GPU request stopped with an error. The extra now includes it, and the message names the right command.
 - With `amv-runtime` installed, `--device auto` took the GPU on some phones with a Mali GPU (measured on a Galaxy A35) and answered with nonsense such as `@@@@`. Two causes: flash attention stayed on, with which the Vulkan backend of the engine returns wrong text, and the Mali GPU was chosen although the CPU is faster there.
 - `--device auto` uses the CPU on Mali GPUs. `--device vulkan` still selects the GPU: right answers on the Galaxy A35 (4 tokens/s against 10 on the CPU), an error on the Galaxy S21.

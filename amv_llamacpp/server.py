@@ -75,6 +75,23 @@ ALLOWED_ROUTES = {
 
 MAX_REQUEST_BODY_BYTES = 10 * 1024 * 1024  # 10 MB limit
 
+# For the records: what a request does, and what programs ask for all the time.
+SERVER_ACTIONS = {
+    ("GET", "/v1/models"): "list the models",
+    ("GET", "/models"): "list the models",
+    ("POST", "/v1/chat/completions"): "chat",
+    ("POST", "/chat/completions"): "chat",
+    ("POST", "/v1/completions"): "complete a text",
+    ("POST", "/completions"): "complete a text",
+}
+STATUS_POLLS = ("/health", "/v1/health")
+
+
+def server_kit(options):
+    """Access, records and connectors for ServerManager.serve(server_kit=...)."""
+    from amv_llamacpp._serverkit import ServerKit
+    return ServerKit("amv-llamacpp", options, SERVER_ACTIONS, STATUS_POLLS, open_paths=STATUS_POLLS)
+
 
 def normalize_loopback_bind_host(host: str, param_name: str = "host") -> str:
     """
@@ -434,7 +451,7 @@ class ReverseProxyHTTPHandler(BaseHTTPRequestHandler):
         try:
             req = urllib.request.Request(upstream_url, data=body, method=method)
             for k, v in self.headers.items():
-                if k.lower() not in HOP_BY_HOP_HEADERS and k.lower() != "host":
+                if k.lower() not in HOP_BY_HOP_HEADERS and k.lower() not in ("host", "authorization", "x-api-key", "cookie"):
                     req.add_header(k, v)
 
             with urllib.request.urlopen(req, timeout=300) as resp:
@@ -447,7 +464,7 @@ class ReverseProxyHTTPHandler(BaseHTTPRequestHandler):
 
                 while True:
                     try:
-                        chunk = resp.read(1024)
+                        chunk = resp.read1(65536)  # what is there now: read(n) would hold tokens back until n bytes are full
                         if not chunk:
                             break
                         self.wfile.write(chunk)
@@ -563,6 +580,7 @@ class ServerInstance:
         self.binary_verification = binary_verification
         self.endpoint = f"http://{public_host}:{public_port}"
         self.native_endpoint = f"http://{native_host}:{native_port}"
+        self.server_kit = None
 
     @property
     def pid(self) -> int:
@@ -624,6 +642,9 @@ class ServerInstance:
                 logger.debug("Proxy httpd shutdown error: %s", _httpd_err)
             self.proxy_httpd = None
 
+        if self.server_kit:
+            self.server_kit.close()
+
         if self.proxy_thread and self.proxy_thread.is_alive():
             try:
                 self.proxy_thread.join(timeout=2)
@@ -683,6 +704,7 @@ class ServerManager:
         ready_timeout: float = 60.0,
         should_abort: Optional[Callable[[], bool]] = None,
         embedded: bool = False,
+        server_kit: Optional[Any] = None,
         **kwargs,
     ) -> ServerInstance:
         if "host" in kwargs:
@@ -690,7 +712,8 @@ class ServerManager:
         if "port" in kwargs:
             public_port = kwargs.pop("port")
 
-        public_host = normalize_loopback_bind_host(public_host, "public_host")
+        if server_kit is None or server_kit.options.network != "on":
+            public_host = normalize_loopback_bind_host(public_host, "public_host")
         native_host = normalize_loopback_bind_host(native_host, "native_host")
 
         model_path = Path(model_path)
@@ -866,7 +889,11 @@ class ServerManager:
         log_handle = None
 
         try:
-            proxy_httpd = ThreadingHTTPServer((public_host, public_port), ReverseProxyHTTPHandler)
+            if server_kit:
+                from amv_llamacpp._serverkit import KitHTTPServer
+                proxy_httpd = KitHTTPServer((public_host, public_port), server_kit.attach(ReverseProxyHTTPHandler))
+            else:
+                proxy_httpd = ThreadingHTTPServer((public_host, public_port), ReverseProxyHTTPHandler)
             proxy_httpd.daemon_threads = True
             proxy_httpd.runtime_state = runtime_state
 
@@ -962,6 +989,11 @@ class ServerManager:
 
             time.sleep(0.1)
             print(f"[amv-llamacpp] Reverse Proxy active and ready at {public_endpoint}")
+            if server_kit:
+                instance.server_kit = server_kit
+                for line in server_kit.banner(public_host, public_port, page="/v1/models"):
+                    print(f"  {line}")
+                server_kit.start(public_host, public_port)
             return instance
 
         except Exception as exc:
