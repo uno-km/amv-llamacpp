@@ -134,12 +134,12 @@ if [ "$FROM_SOURCE" = "1" ]; then
     )
 
     cmake "${CMAKE_ARGS[@]}"
-    cmake --build build --target llama-server llama-cli rpc-server -j4
+    cmake --build build --target llama-server llama-cli ggml-rpc-server -j4
 
     find build -name "*.so*" -type f -exec cp -a {} "$PREFIX/lib/" \; 2>/dev/null || true
     cp build/bin/llama-server "$PREFIX/bin/"
     cp build/bin/llama-cli "$PREFIX/bin/"
-    cp build/bin/rpc-server "$PREFIX/bin/"
+    cp build/bin/ggml-rpc-server "$PREFIX/bin/rpc-server"  # the name that amv-cluster looks for
     chmod 0755 "$PREFIX/bin/llama-server" "$PREFIX/bin/llama-cli" "$PREFIX/bin/rpc-server"
     chmod 0755 "$PREFIX/lib/"*.so* 2>/dev/null || true
 
