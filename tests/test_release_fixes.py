@@ -99,6 +99,14 @@ esac''')
             self.assertFalse((prefix / "bin" / "llama-server").exists())
             self.assertFalse((prefix / "bin" / "llama-server.build-receipt.json").exists())
 
+    def test_source_build_names_the_version_of_the_pinned_commit(self):
+        """Without the number the build takes the newest web page, which does not fit the pinned server."""
+        from amv_llamacpp.config import LLAMA_CPP_PINNED_COMMIT
+        text = (ROOT / "amv_llamacpp" / "scripts" / "install.sh").read_text(encoding="utf-8")
+        self.assertIn('PINNED_COMMIT="%s"' % LLAMA_CPP_PINNED_COMMIT, text)
+        self.assertRegex(text, r'PINNED_BUILD=\d+ ')
+        self.assertIn('-DLLAMA_BUILD_NUMBER="$PINNED_BUILD"', text)
+
     def test_packaged_and_repository_scripts_are_the_same(self):
         self.assertEqual((ROOT / "scripts" / "install.sh").read_bytes(), (ROOT / "amv_llamacpp" / "scripts" / "install.sh").read_bytes())
 

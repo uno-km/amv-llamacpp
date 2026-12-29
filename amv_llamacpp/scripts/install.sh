@@ -110,6 +110,7 @@ if [ "$FROM_SOURCE" = "1" ]; then
     pkg install -y git clang cmake ninja pkg-config || true
 
     PINNED_COMMIT="5e6a37cb115dc1074e274ac004373f5661909695"
+    PINNED_BUILD=10639  # its tag is b10639; a shallow clone does not know the number
     UPSTREAM_URL="https://github.com/ggerganov/llama.cpp.git"
     BUILD_DIR="$(mktemp -d "${TMPDIR:-/tmp}/amv-llamacpp-src.XXXXXXXX")"
     cleanup_src() { rm -rf -- "$BUILD_DIR"; }
@@ -131,17 +132,17 @@ if [ "$FROM_SOURCE" = "1" ]; then
         -DGGML_BUILD_TESTS=OFF
         -DGGML_BUILD_EXAMPLES=OFF
         -DLLAMA_BUILD_SERVER=ON
+        -DLLAMA_BUILD_NUMBER="$PINNED_BUILD"  # selects the web page of this version; the newest one does not fit
     )
 
     cmake "${CMAKE_ARGS[@]}"
     cmake --build build --target llama-server llama-cli ggml-rpc-server -j4
 
-    find build -name "*.so*" -type f -exec cp -a {} "$PREFIX/lib/" \; 2>/dev/null || true
+    find build -name "*.so*" -type f -exec install -m 0755 {} "$PREFIX/lib/" \;
     cp build/bin/llama-server "$PREFIX/bin/"
     cp build/bin/llama-cli "$PREFIX/bin/"
     cp build/bin/ggml-rpc-server "$PREFIX/bin/rpc-server"  # the name that amv-cluster looks for
     chmod 0755 "$PREFIX/bin/llama-server" "$PREFIX/bin/llama-cli" "$PREFIX/bin/rpc-server"
-    chmod 0755 "$PREFIX/lib/"*.so* 2>/dev/null || true
 
     # Build receipts next to the programs, with their SHA-256 and the commit that was checked out
     for bin_name in llama-server llama-cli; do
