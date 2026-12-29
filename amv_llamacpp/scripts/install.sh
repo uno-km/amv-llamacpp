@@ -15,7 +15,7 @@ fi
 REPO="uno-km/amv-llamacpp"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
-MODELS_DIR="$XDG_CACHE_HOME/termux-llamacpp/models"
+MODELS_DIR="${TERMUX_LLAMA_MODELS_DIR:-${TERMUX_LLAMACPP_MODELS_DIR:-$XDG_CACHE_HOME/amv-llamacpp/models}}"
 ARCH="$(uname -m)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/amv-llamacpp-inst.XXXXXXXX")"
 FROM_SOURCE=0
@@ -28,6 +28,32 @@ trap cleanup EXIT INT TERM HUP
 fail() {
     printf '\n[ERROR] %s\n' "$*" >&2
     exit 1
+}
+
+file_sha256() { sha256sum "$1" | awk '{print $1}'; }
+
+# amv-llama only starts a program that has a receipt next to it with its current SHA-256.
+has_receipt() {
+    [ -f "$1.build-receipt.json" ] && grep -q "\"sha256\": \"$(file_sha256 "$1")\"" "$1.build-receipt.json"
+}
+
+# write_receipt PROGRAM TYPE PRESET COMMIT GPU_BACKENDS [ARCHIVE_SHA256]
+write_receipt() {
+    local name
+    name="$(basename "$1")"
+    cat <<EOF > "$1.build-receipt.json"
+{
+  "artifact_filename": "$name",
+  "artifact_type": "$2",
+  "sha256": "$(file_sha256 "$1")",
+  "llama_cpp_commit": "$4",
+  "build_preset": "$3",
+  "gpu_backends": [$5],
+  "archive_sha256": "${6:-}",
+  "source_override_used": false,
+  "built_at": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+}
+EOF
 }
 
 FORCE=0
@@ -115,20 +141,9 @@ if [ "$FROM_SOURCE" = "1" ]; then
     chmod 0755 "$PREFIX/bin/llama-server" "$PREFIX/bin/llama-cli"
     chmod 0755 "$PREFIX/lib/"*.so* 2>/dev/null || true
 
-    # Generate immutable build receipts with exact SHA-256 and pinned commit
+    # Build receipts next to the programs, with their SHA-256 and the commit that was checked out
     for bin_name in llama-server llama-cli; do
-        bin_sha="$(sha256sum "$PREFIX/bin/$bin_name" | awk '{print $1}')"
-        cat <<EOF > "$PREFIX/share/termux-llamacpp/${bin_name}.build-receipt.json"
-{
-  "artifact_filename": "$bin_name",
-  "artifact_type": "local-native-build",
-  "sha256": "$bin_sha",
-  "llama_cpp_commit": "$PINNED_COMMIT",
-  "build_preset": "$PRESET",
-  "source_override_used": false,
-  "built_at": "$(date -u +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || date +"%Y-%m-%dT%H:%M:%SZ")"
-}
-EOF
+        write_receipt "$PREFIX/bin/$bin_name" local-native-build "$PRESET" "$PINNED_COMMIT" ""
     done
 
     # Create standard native aliases in $PREFIX/bin (isolated from Python CLI)
@@ -152,8 +167,9 @@ if [ "$FROM_SOURCE" != "1" ]; then
     fi
 
     # "있어? 넘어가" - Skip if verified ELF binary already exists (<0.002s)
-    if [ "$FORCE" != "1" ] && [ -x "$PREFIX/bin/llama-cli" ]; then
-        if head -c 4 "$PREFIX/bin/llama-cli" 2>/dev/null | grep -q 'ELF'; then
+    # An engine without a matching receipt cannot be started, so it is downloaded and verified again.
+    if [ "$FORCE" != "1" ] && [ -x "$PREFIX/bin/llama-cli" ] && [ -x "$PREFIX/bin/llama-server" ]; then
+        if head -c 4 "$PREFIX/bin/llama-cli" 2>/dev/null | grep -q 'ELF' && has_receipt "$PREFIX/bin/llama-server" && has_receipt "$PREFIX/bin/llama-cli"; then
             printf '  [amv-llamacpp] [OK] Verified native ARM64 engine already present: %s/bin/llama-cli. Skipping download (<0.002s).\n' "$PREFIX"
             exit 0
         fi
@@ -208,11 +224,11 @@ if [ "$FROM_SOURCE" != "1" ]; then
     done
 
     if [ "$DOWNLOAD_SUCCESS" = "1" ]; then
-        curl -fL --connect-timeout 5 -o "$TMP/$ASSET.sha256" "${CANDIDATE_URL}.sha256" 2>/dev/null || true
-        if [ -s "$TMP/$ASSET.sha256" ]; then
-            printf '  [amv-llamacpp] Verifying cryptographic SHA-256 integrity...\n'
-            (cd "$TMP" && sha256sum -c "$ASSET.sha256") || fail "Cryptographic SHA-256 checksum mismatch!"
-        fi
+        curl -fL --connect-timeout 5 -o "$TMP/$ASSET.sha256" "${CANDIDATE_URL}.sha256" 2>/dev/null \
+            || fail "The release has no checksum file (${CANDIDATE_URL}.sha256); the download cannot be verified."
+        printf '  [amv-llamacpp] Verifying cryptographic SHA-256 integrity...\n'
+        ARCHIVE_SHA="$(file_sha256 "$TMP/$ASSET")"
+        [ "$(awk 'NR==1 {print $1}' "$TMP/$ASSET.sha256")" = "$ARCHIVE_SHA" ] || fail "Cryptographic SHA-256 checksum mismatch!"
 
         # Staging & Pre-Swap Extraction
         STAGING="$XDG_CACHE_HOME/termux-llamacpp/.staging-$VERSION"
@@ -220,14 +236,26 @@ if [ "$FROM_SOURCE" != "1" ]; then
         mkdir -p "$STAGING" "$MODELS_DIR"
         tar -xzf "$TMP/$ASSET" -C "$STAGING"
 
-        # Install binaries directly to $PREFIX/bin
-        find "$STAGING" -type f -name "llama-cli" -exec cp -f {} "$PREFIX/bin/" \;
-        find "$STAGING" -type f -name "llama-server" -exec cp -f {} "$PREFIX/bin/" \;
-        chmod 0755 "$PREFIX/bin/llama-cli" "$PREFIX/bin/llama-server" 2>/dev/null || true
+        # The programs as they are in the verified archive
+        for bin_name in llama-server llama-cli; do
+            SOURCE_BIN="$(find "$STAGING" -type f -name "$bin_name" | head -n 1)"
+            [ -n "$SOURCE_BIN" ] || fail "The release archive does not contain $bin_name."
+            rm -f "$PREFIX/bin/$bin_name.build-receipt.json" "$PREFIX/bin/$bin_name.manifest.json" "$PREFIX/bin/$bin_name"
+            cp -f "$SOURCE_BIN" "$PREFIX/bin/$bin_name"
+            chmod 0755 "$PREFIX/bin/$bin_name"
+        done
 
         # Install shared libraries directly to $PREFIX/lib
         find "$STAGING" -type f -name "*.so*" -exec cp -f {} "$PREFIX/lib/" \;
         chmod 0755 "$PREFIX/lib/"*.so* 2>/dev/null || true
+
+        # The commit is what the program reports; this also proves that it runs on this device.
+        ENGINE_COMMIT="$("$PREFIX/bin/llama-server" --version 2>&1 | sed -n 's/.*version: [0-9]* (\([0-9a-f]\{7,40\}\)).*/\1/p' | head -n 1 || true)"
+        [ -n "$ENGINE_COMMIT" ] || fail "The installed llama-server does not run or does not report its version."
+        GPU_BACKENDS="$(find "$STAGING" \( -name 'libggml-vulkan*' -o -name 'libggml-opencl*' \) | sed -n 's/.*libggml-\([a-z]*\).*/"\1"/p' | sort -u | paste -sd, -)"
+        for bin_name in llama-server llama-cli; do
+            write_receipt "$PREFIX/bin/$bin_name" verified-release-download android-arm64-dotprod "$ENGINE_COMMIT" "$GPU_BACKENDS" "$ARCHIVE_SHA"
+        done
 
         # Create standard native aliases in $PREFIX/bin (isolated from Python CLI)
         ln -sf "$PREFIX/bin/llama-cli" "$PREFIX/bin/amv-llama-cli"
@@ -243,9 +271,9 @@ if [ "$FROM_SOURCE" != "1" ]; then
 fi
 
 # ==============================================================================
-# Step 3: Python & Node.js Ecosystem Package Auto-Provisioning (pip & npm)
+# Step 3: Python package (the engine is driven by it). The npm package is never installed from here.
 # ==============================================================================
-printf '  [amv-llamacpp] Synchronizing Python & Node.js ecosystem packages...\n'
+printf '  [amv-llamacpp] Checking the Python package...\n'
 
 # 1. Python pip Package Auto-Install
 if command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1; then
@@ -269,19 +297,10 @@ if command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1; then
     fi
 fi
 
-# 2. Node.js npm Package Auto-Install
-if command -v npm >/dev/null 2>&1; then
-    printf '  [Node.js] Detected Node.js environment. Provisioning amv-llamacpp via npm...\n'
-    npm install -g amv-llamacpp --force >/dev/null 2>&1 || {
-        npm install -g amv-llamacpp >/dev/null 2>&1 || printf '  [Node.js] Notice: npm install skipped (offline).\n'
-    }
-fi
-
 printf '================================================================================\n'
-printf '  [amv-llamacpp] Complete Installation & Dual-Ecosystem Sync Completed!\n'
+printf '  [amv-llamacpp] Installation completed.\n'
 printf '  Version       : %s\n' "$VERSION"
 printf '  CLI Binaries  : %s/bin/llama-cli, %s/bin/llama-server, %s/bin/amv-llama\n' "$PREFIX" "$PREFIX" "$PREFIX"
 printf '  Libraries     : %s/lib/*.so\n' "$PREFIX"
 printf '  Models Root   : %s\n' "$MODELS_DIR"
-printf '  Ecosystem     : Python SDK (pip) + Node.js CLI (npm) + Pure CPU ARM64 Engine\n'
 printf '================================================================================\n'

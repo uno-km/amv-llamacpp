@@ -59,12 +59,24 @@ export const CURATED_MODELS: Record<string, ModelInfo> = {
   }
 };
 
+/** The directory of `amv-llama download` (config.py of the Python package). */
+function pythonModelsDir(): string {
+  const cache = process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache");
+  return process.env.TERMUX_LLAMA_MODELS_DIR || process.env.TERMUX_LLAMACPP_MODELS_DIR || path.join(cache, "amv-llamacpp", "models");
+}
+
+/** Where this Node package kept models up to 2.0.2. Still read, never written. */
+function oldModelsDir(): string {
+  return path.join(process.env.TERMUX_LLAMA_HOME || path.join(os.homedir(), ".amv-llama"), "models");
+}
+
 export class ModelManager {
   public readonly modelsDir: string;
+  private readonly searchDirs: string[];
 
   constructor(modelsDir?: string) {
-    const baseDir = process.env.TERMUX_LLAMA_HOME || path.join(os.homedir(), ".amv-llama");
-    this.modelsDir = modelsDir || process.env.TERMUX_LLAMA_MODELS_DIR || path.join(baseDir, "models");
+    this.modelsDir = modelsDir || pythonModelsDir();
+    this.searchDirs = modelsDir ? [this.modelsDir] : [this.modelsDir, oldModelsDir()];
     if (!fs.existsSync(this.modelsDir)) {
       fs.mkdirSync(this.modelsDir, { recursive: true });
     }
@@ -76,22 +88,18 @@ export class ModelManager {
       return path.resolve(modelIdentifier);
     }
 
-    // 2. Direct filename in modelsDir
-    const candidatePath = path.join(this.modelsDir, modelIdentifier);
-    if (fs.existsSync(candidatePath)) {
-      return candidatePath;
-    }
-    const candidateWithExt = path.join(this.modelsDir, `${modelIdentifier}.gguf`);
-    if (fs.existsSync(candidateWithExt)) {
-      return candidateWithExt;
-    }
-
-    // 3. Alias check
+    // 2. Filename or alias, in the Python cache first
     const alias = modelIdentifier.trim().toLowerCase();
+    const names = [modelIdentifier, `${modelIdentifier}.gguf`];
     if (CURATED_MODELS[alias]) {
-      const target = path.join(this.modelsDir, CURATED_MODELS[alias].filename);
-      if (fs.existsSync(target)) {
-        return target;
+      names.push(CURATED_MODELS[alias].filename);
+    }
+    for (const dir of this.searchDirs) {
+      for (const name of names) {
+        const candidate = path.join(dir, name);
+        if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+          return candidate;
+        }
       }
     }
 
@@ -118,9 +126,10 @@ export class ModelManager {
     }
 
     const destination = path.join(this.modelsDir, filename);
-    if (fs.existsSync(destination)) {
-      console.log(`[amv-llamacpp] Model '${filename}' is already downloaded at ${destination}`);
-      return destination;
+    const existing = this.searchDirs.map((dir) => path.join(dir, filename)).find((file) => fs.existsSync(file));
+    if (existing) {
+      console.log(`[amv-llamacpp] Model '${filename}' is already downloaded at ${existing}`);
+      return existing;
     }
 
     const downloadUrl = `https://huggingface.co/${repoId}/resolve/main/${filename}`;
@@ -138,18 +147,16 @@ export class ModelManager {
   }
 
   public listLocalModels(): Array<{ filename: string; path: string; sizeMb: number }> {
-    if (!fs.existsSync(this.modelsDir)) return [];
-    return fs
-      .readdirSync(this.modelsDir)
-      .filter((file) => file.endsWith(".gguf"))
-      .map((file) => {
-        const full = path.join(this.modelsDir, file);
+    const found = new Map<string, { filename: string; path: string; sizeMb: number }>();
+    for (const dir of this.searchDirs) {
+      if (!fs.existsSync(dir)) continue;
+      for (const file of fs.readdirSync(dir)) {
+        if (!file.endsWith(".gguf") || found.has(file)) continue;
+        const full = path.join(dir, file);
         const stat = fs.statSync(full);
-        return {
-          filename: file,
-          path: full,
-          sizeMb: Number((stat.size / (1024 * 1024)).toFixed(2))
-        };
-      });
+        found.set(file, { filename: file, path: full, sizeMb: Number((stat.size / (1024 * 1024)).toFixed(2)) });
+      }
+    }
+    return [...found.values()];
   }
 }

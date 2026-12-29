@@ -34,6 +34,21 @@ print(text)
 ## Description
 Ships verified Android ARM64 native binaries with bundled shared libraries and device resource optimization, enabling instant zero-compilation local inference and a robust OpenAI-compatible REST/SSE server.
 
+## With amv-ai-orchestrator
+
+`pip install amv-ai-orchestrator`, then keep `amv-ai-orchestrator serve` running and, in a second session:
+
+```bash
+amv-ai-orchestrator component-instance-start amv-llamacpp i1 --model qwen2.5-0.5b-instruct
+amv-ai-orchestrator component-infer amv-llamacpp --input '{"messages": [{"role": "user", "content": "What is the capital of France?"}]}'
+amv-ai-orchestrator component-instance-stop amv-llamacpp i1
+```
+
+The instance is a `llama-server` started with a verified program and model; it is `hot` only after it answers, and it ends with the orchestrator.
+`messages` is a chat, `prompt` a plain completion.
+
+---
+
 ## Documentation
 - [Official Documentation & API Reference](https://ameva.pro/lib/llamacpp/)
 - [GitHub Repository](https://github.com/uno-km/amv-llamacpp)

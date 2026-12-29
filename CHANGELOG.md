@@ -1,12 +1,25 @@
-# v2.0.3 (2026-12-29) — Exact version strings and current package names
+# v2.0.3 (2026-12-29) — The engine starts: serve, the component and the installer
 
 ### Fixed
 - `amv-llama install` works again from the PyPI package: its `install.sh` had Windows line endings in 2.0.2 and stopped at line 7.
+- `serve` starts with the prebuilt engine. The installer now writes `llama-server.build-receipt.json` / `llama-cli.build-receipt.json` next to the programs, after the downloaded archive matched the checksum of the release (a release without a checksum file is refused). An engine installed earlier has no receipt; run `amv-llama install` again. `--from-source` writes its receipts to the same place.
+- `serve --daemon` exits with an error and the log tail when the server ends or is not ready, instead of reporting success. It passes `--device` and `--ngl` on.
+- The six curated models pin revisions that exist, with SHA-256 and size; CLI and SDK use the same revision (`download --revision` no longer defaults to `main`).
+- `download` of a file that is already in the cache verifies it and writes the missing manifest, or says why it cannot.
+- `run` and `generate()` return the answer only, without banner, template tags, timing line or "Exiting...". The prompt is passed to llama-cli as written; llama-cli applies the chat template of the model.
+- `amv-llama curated` is a command.
+- The installer no longer runs `npm install -g amv-llamacpp --force`, which replaced the `amv-llama` command of pip.
+- Node.js looks for models where `amv-llama download` puts them; the old `~/.amv-llama/models` is still read.
 - The quick start examples for Python and Node.js run as written; the old ones used options and results that do not exist.
 - Node.js: `require("amv-llamacpp")` and `import { LlamaRuntime } from "amv-llamacpp"` give the documented classes. `isHealthy()` is false while the model loads, the server output is read, and a failed start shows it.
-- `__version__` and every other version string now state the version of the package (`2.0.0` in 2.0.1 and 2.0.2 before). A test compares them.
-- Installation hints name the packages that exist today: `amv-runtime`, `amv-cluster`, `amv-component-sdk`, `amv-device-sdk`.
-- The Node.js hint no longer names `@unokm/ameva-runtime`, a package that was never published.
+- `__version__` and every other version string state the version of the package (`2.0.0` in 2.0.1 and 2.0.2 before). A test compares them.
+- Installation hints name the packages that exist today: `amv-runtime`, `amv-cluster`, `amv-component-sdk`, `amv-device-sdk`. The Node.js hint no longer names `@unokm/ameva-runtime`, a package that was never published.
+
+### Component (amv-ai-orchestrator)
+- `start_instance` starts a `llama-server` through the same verification as `serve` and reports `hot` only after the readiness probe; a failure is `failed` with the reason. `stop_instance` ends the process and waits for it. The engine ends with the process that started it. One engine at a time.
+- `infer` streams chat (`messages`) and completion (`prompt`) from the running engine; other capabilities are `OPERATION_NOT_SUPPORTED`.
+- `models` reports `active_model` and lists the downloaded files; the component uses the model and run directories of `config.py`.
+- `amv-llama instance start` and `model activate` are refused: an engine cannot outlive a one-shot command.
 
 ---
 

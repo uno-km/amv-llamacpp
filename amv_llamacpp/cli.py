@@ -77,11 +77,14 @@ def cmd_serve(args):
             py_bin,
             "-m", "amv_llamacpp",
             "serve",
-            str(args.model),
+            *([str(args.model)] if args.model else []),
             "--host", str(args.host),
             "--port", str(args.port),
             "--ctx", str(args.ctx),
+            "--device", str(args.device),
         ]
+        if args.ngl is not None:
+            cmd.extend(["--ngl", str(args.ngl)])
         if args.threads is not None:
             cmd.extend(["--threads", str(args.threads)])
 
@@ -89,6 +92,14 @@ def cmd_serve(args):
         log_dir.mkdir(parents=True, exist_ok=True)
         log_file = log_dir / "daemon.log"
         log_handle = open(log_file, "a", encoding="utf-8")
+        log_start = log_file.stat().st_size
+
+        def fail_daemon(reason):
+            with open(log_file, "rb") as written:
+                written.seek(log_start)
+                tail = written.read()[-2000:].decode("utf-8", "replace").strip()
+            print(f"\n[Error] {reason}\nLog ({log_file}):\n{tail}", file=sys.stderr)
+            sys.exit(1)
 
         popen_kwargs = {
             "stdout": log_handle,
@@ -118,6 +129,8 @@ def cmd_serve(args):
                 dot = dots[i % len(dots)]
                 sys.stdout.write(f"\r[*] Warmup in progress (Elapsed: {elapsed}s) {dot:<6}")
                 sys.stdout.flush()
+                if proc.poll() is not None:
+                    break
                 try:
                     r = requests.get(f"{endpoint}/health", timeout=1)
                     if r.status_code == 200:
@@ -145,10 +158,12 @@ def cmd_serve(args):
             return
 
         print()  # newline
-        if ready:
-            print(f"[amv-llama] Server is ACTIVE and READY on {endpoint} (PID: {proc.pid})")
-        else:
-            print(f"[amv-llama] Background server launched (PID: {proc.pid}). Check logs at {log_file}")
+        # A health answer can come from another server on the same port, so the process is checked too.
+        if proc.poll() is not None:
+            fail_daemon(f"The background server ended with exit code {proc.returncode}.")
+        if not ready:
+            fail_daemon(f"The server (PID {proc.pid}) is not ready after 60 seconds. It still runs; stop it with 'amv-llama stop'.")
+        print(f"[amv-llama] Server is ACTIVE and READY on {endpoint} (PID: {proc.pid})")
         print("[amv-llama] Use 'amv-llama stop' to stop server.\n")
         return
 
@@ -430,7 +445,7 @@ def main():
 def _main_impl():
     KNOWN_COMMANDS = {
         "install", "download", "serve", "run", "stop", "find",
-        "list", "models", "presets", "doctor", "hardware",
+        "list", "models", "curated", "presets", "doctor", "hardware",
         "component", "model", "instance"
     }
     raw_args = sys.argv[1:]
@@ -455,7 +470,7 @@ def _main_impl():
     p_download = subparsers.add_parser("download", help="Download GGUF model with resume & SHA-256")
     p_download.add_argument("model", help="Model repo_id or curated alias (e.g. qwen2.5-1.5b-instruct)")
     p_download.add_argument("filename", nargs="?", default=None, help="GGUF filename (if not using alias)")
-    p_download.add_argument("--revision", default="main", help="Hugging Face repo revision")
+    p_download.add_argument("--revision", default=None, help="Hugging Face repo revision (default: the pinned one of a curated model, else main)")
     p_download.add_argument("--sha256", default=None, help="Expected SHA-256 hash")
     p_download.add_argument("--accept-license", action="store_true", help="Accept model community license (Gemma, LLaMA, etc.)")
     p_download.add_argument("--force", action="store_true", help="Force re-download")
@@ -510,6 +525,7 @@ def _main_impl():
 
     # models
     subparsers.add_parser("models", help="List curated model presets")
+    subparsers.add_parser("curated", help="Same as models")
 
     # presets
     subparsers.add_parser("presets", help="List hardware build presets")
@@ -541,6 +557,7 @@ def _main_impl():
         "find": cmd_find,
         "list": cmd_list,
         "models": cmd_curated,
+        "curated": cmd_curated,
         "presets": cmd_presets,
         "doctor": cmd_doctor,
         "hardware": cmd_doctor,
@@ -554,6 +571,11 @@ def _main_impl():
             # AMEVA Component Protocol v1 명령 처리
             from ameva_component.cli_support import dispatch_protocol
             from amv_llamacpp.control import LlamaCppControl
+            if (args.command, getattr(args, "inst_action", None)) == ("instance", "start") or \
+                    (args.command, getattr(args, "model_action", None)) == ("model", "activate"):
+                print("[ERROR] An engine lives only as long as the process that starts it. Use 'amv-llama serve <model>', "
+                      "or start the instance through amv-ai-orchestrator.", file=sys.stderr)
+                sys.exit(1)
             control = LlamaCppControl()
             dispatch_protocol(args, control)
         elif args.command in ("component", "model", "instance"):

@@ -42,6 +42,44 @@ from amv_llamacpp.exceptions import (
 )
 
 
+_STATS_RE = re.compile(r"\s*\[ Prompt: [\d.]+ t/s \| Generation: [\d.]+ t/s \]\s*(?:Exiting\.\.\.)?\s*$")
+_STOP_TOKENS = ("<|im_end|>", "<|eot_id|>", "<|end_of_text|>", "</s>")
+
+
+def _clean_cli_output(stdout: str, prompt: str) -> str:
+    """The answer in the console output of llama-cli.
+
+    llama-cli prints a banner, the prompt as "> ..." (cut after 500 bytes), a spinner, the answer,
+    a timing line and "Exiting...". Output without that banner is only stripped of stop tokens.
+    """
+    text = re.sub(r"\x1b\[[0-9;]*m", "", stdout).replace("\r\n", "\n")
+    # The spinner erases itself with backspaces.
+    while "\x08" in text:
+        text, count = re.subn(r"[^\x08]\x08", "", text)
+        if not count:
+            text = text.replace("\x08", "")
+    if "available commands:" in text:
+        # -p also turns the escapes "\n" and "\t" into characters before the prompt is echoed.
+        for shown in (prompt, prompt.replace("\\n", "\n").replace("\\t", "\t")):
+            raw = shown.encode("utf-8")
+            if len(raw) > 500:
+                shown = raw[:500].decode("utf-8", "replace").rstrip("\ufffd")
+                marker = re.compile(r"\n> " + re.escape(shown) + r"\ufffd* \.\.\. \(truncated\)\n")
+            else:
+                marker = re.compile(r"\n> " + re.escape(shown) + r"\n")
+            found = marker.search(text)
+            if found:
+                text = text[found.end():]
+                break
+        else:
+            raise TermuxLlamaError("llama-cli output could not be read: the echo of the prompt was not found.")
+        text = _STATS_RE.sub("", text)
+        text = re.sub(r"\s*Exiting\.\.\.\s*$", "", text)
+    for token in _STOP_TOKENS:
+        text = text.replace(token, "")
+    return text.strip()
+
+
 def ensure_system_dependencies() -> None:
     """Ensure ecosystem dependencies (python-cryptography, amv-runtime) are provisioned."""
     # 1. Check cryptography
@@ -407,31 +445,22 @@ class LlamaRuntime:
         is_qwen = "qwen" in m_str
         is_llama3 = "llama-3" in m_str or "llama3" in m_str
 
-        formatted_prompt = prompt
+        # llama-cli applies the chat template of the model itself; the prompt is passed as written.
         reverse_prompts = []
-
-        if is_qwen and "<|im_start|>" not in prompt:
-            formatted_prompt = f"<|im_start|>user\n{prompt}<|im_end|>\n<|im_start|>assistant\n"
+        if is_qwen:
             reverse_prompts.append("<|im_end|>")
-        elif is_llama3 and "<|start_header_id|>" not in prompt:
-            formatted_prompt = f"<|start_header_id|>user<|end_header_id|>\n\n{prompt}<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+        elif is_llama3:
             reverse_prompts.append("<|eot_id|>")
 
         def _clean_output(text: str) -> str:
-            res = text.strip()
-            if prompt in res:
-                idx = res.rfind(prompt) + len(prompt)
-                res = res[idx:].strip()
-            for stop_token in ("<|im_end|>", "<|eot_id|>", "<|end_of_text|>", "</s>"):
-                res = res.replace(stop_token, "").strip()
-            return res
+            return _clean_cli_output(text, prompt)
 
         def _run_cmd(target_device: str, gpu_layers: int) -> subprocess.CompletedProcess:
             env = self._prepare_env(device=target_device)
             cmd = [
                 str(cli_bin),
                 "-m", str(resolved_model_path),
-                "-p", formatted_prompt,
+                "-p", prompt,
                 "-n", str(max_tokens),
                 "--temp", str(temperature),
                 "-t", t_count,
@@ -487,7 +516,7 @@ class LlamaRuntime:
                         f"Remediation: To execute inference on pure CPU NEON, re-run with '--device cpu' (CLI) or device='cpu' (SDK).\n"
                         f"Details:\n{res.stderr.strip() or res.stdout.strip()}"
                     )
-                return _clean_output(res.stdout.strip())
+                return _clean_output(res.stdout)
 
             # 2. Vulkan GPU Route (Strict Zero-Silent-Fallback)
             elif backend == "vulkan":
@@ -500,14 +529,14 @@ class LlamaRuntime:
                         f"Remediation: To execute inference on pure CPU NEON, re-run with '--device cpu' (CLI) or device='cpu' (SDK).\n"
                         f"Details:\n{res.stderr.strip() or res.stdout.strip()}"
                     )
-                return _clean_output(res.stdout.strip())
+                return _clean_output(res.stdout)
 
             # 3. CPU NEON Route
             else:
                 cpu_res = _run_cmd("cpu", 0)
                 if cpu_res.returncode != 0:
                     raise TermuxLlamaError(f"CPU NEON inference failed: {cpu_res.stderr}")
-                return _clean_output(cpu_res.stdout.strip())
+                return _clean_output(cpu_res.stdout)
         finally:
             for t in cluster_tunnels:
                 try:
@@ -646,15 +675,7 @@ class LlamaRuntime:
             prompt_tps = float(m_speed.group(1))
             gen_tps = float(m_speed.group(2))
 
-        # Extract generated response text cleanly
-        clean_text = raw_out
-        if prompt in clean_text:
-            clean_text = clean_text.split(prompt, 1)[-1]
-        # Remove spinner indicators and trailing bracketed speed metrics
-        clean_text = re.sub(r"[\|\/\-\\b\s]{4,}", " ", clean_text)
-        clean_text = re.sub(r"\[\s*Prompt:.*?\]", "", clean_text)
-        clean_text = re.sub(r"Exiting\.\.\.", "", clean_text)
-        clean_text = clean_text.strip()
+        clean_text = _clean_cli_output(raw_out, str(prompt))
 
         return VLMResponse(
             text=clean_text,

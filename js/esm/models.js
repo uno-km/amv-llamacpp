@@ -54,11 +54,21 @@ exports.CURATED_MODELS = {
         description: "Meta Llama 3.2 3B Instruct model."
     }
 };
+/** The directory of `amv-llama download` (config.py of the Python package). */
+function pythonModelsDir() {
+    const cache = process.env.XDG_CACHE_HOME || node_path_1.default.join(node_os_1.default.homedir(), ".cache");
+    return process.env.TERMUX_LLAMA_MODELS_DIR || process.env.TERMUX_LLAMACPP_MODELS_DIR || node_path_1.default.join(cache, "amv-llamacpp", "models");
+}
+/** Where this Node package kept models up to 2.0.2. Still read, never written. */
+function oldModelsDir() {
+    return node_path_1.default.join(process.env.TERMUX_LLAMA_HOME || node_path_1.default.join(node_os_1.default.homedir(), ".amv-llama"), "models");
+}
 class ModelManager {
     modelsDir;
+    searchDirs;
     constructor(modelsDir) {
-        const baseDir = process.env.TERMUX_LLAMA_HOME || node_path_1.default.join(node_os_1.default.homedir(), ".amv-llama");
-        this.modelsDir = modelsDir || process.env.TERMUX_LLAMA_MODELS_DIR || node_path_1.default.join(baseDir, "models");
+        this.modelsDir = modelsDir || pythonModelsDir();
+        this.searchDirs = modelsDir ? [this.modelsDir] : [this.modelsDir, oldModelsDir()];
         if (!node_fs_1.default.existsSync(this.modelsDir)) {
             node_fs_1.default.mkdirSync(this.modelsDir, { recursive: true });
         }
@@ -68,21 +78,18 @@ class ModelManager {
         if (node_fs_1.default.existsSync(modelIdentifier) && modelIdentifier.endsWith(".gguf")) {
             return node_path_1.default.resolve(modelIdentifier);
         }
-        // 2. Direct filename in modelsDir
-        const candidatePath = node_path_1.default.join(this.modelsDir, modelIdentifier);
-        if (node_fs_1.default.existsSync(candidatePath)) {
-            return candidatePath;
-        }
-        const candidateWithExt = node_path_1.default.join(this.modelsDir, `${modelIdentifier}.gguf`);
-        if (node_fs_1.default.existsSync(candidateWithExt)) {
-            return candidateWithExt;
-        }
-        // 3. Alias check
+        // 2. Filename or alias, in the Python cache first
         const alias = modelIdentifier.trim().toLowerCase();
+        const names = [modelIdentifier, `${modelIdentifier}.gguf`];
         if (exports.CURATED_MODELS[alias]) {
-            const target = node_path_1.default.join(this.modelsDir, exports.CURATED_MODELS[alias].filename);
-            if (node_fs_1.default.existsSync(target)) {
-                return target;
+            names.push(exports.CURATED_MODELS[alias].filename);
+        }
+        for (const dir of this.searchDirs) {
+            for (const name of names) {
+                const candidate = node_path_1.default.join(dir, name);
+                if (node_fs_1.default.existsSync(candidate) && node_fs_1.default.statSync(candidate).isFile()) {
+                    return candidate;
+                }
             }
         }
         // 4. Model missing: interrupt with exception
@@ -103,9 +110,10 @@ class ModelManager {
             throw new Error("Both repoId and filename (or a valid alias) are required.");
         }
         const destination = node_path_1.default.join(this.modelsDir, filename);
-        if (node_fs_1.default.existsSync(destination)) {
-            console.log(`[amv-llamacpp] Model '${filename}' is already downloaded at ${destination}`);
-            return destination;
+        const existing = this.searchDirs.map((dir) => node_path_1.default.join(dir, filename)).find((file) => node_fs_1.default.existsSync(file));
+        if (existing) {
+            console.log(`[amv-llamacpp] Model '${filename}' is already downloaded at ${existing}`);
+            return existing;
         }
         const downloadUrl = `https://huggingface.co/${repoId}/resolve/main/${filename}`;
         console.log(`[amv-llamacpp] Downloading ${filename} from ${downloadUrl}...`);
@@ -119,20 +127,19 @@ class ModelManager {
         return destination;
     }
     listLocalModels() {
-        if (!node_fs_1.default.existsSync(this.modelsDir))
-            return [];
-        return node_fs_1.default
-            .readdirSync(this.modelsDir)
-            .filter((file) => file.endsWith(".gguf"))
-            .map((file) => {
-            const full = node_path_1.default.join(this.modelsDir, file);
-            const stat = node_fs_1.default.statSync(full);
-            return {
-                filename: file,
-                path: full,
-                sizeMb: Number((stat.size / (1024 * 1024)).toFixed(2))
-            };
-        });
+        const found = new Map();
+        for (const dir of this.searchDirs) {
+            if (!node_fs_1.default.existsSync(dir))
+                continue;
+            for (const file of node_fs_1.default.readdirSync(dir)) {
+                if (!file.endsWith(".gguf") || found.has(file))
+                    continue;
+                const full = node_path_1.default.join(dir, file);
+                const stat = node_fs_1.default.statSync(full);
+                found.set(file, { filename: file, path: full, sizeMb: Number((stat.size / (1024 * 1024)).toFixed(2)) });
+            }
+        }
+        return [...found.values()];
     }
 }
 exports.ModelManager = ModelManager;

@@ -166,7 +166,8 @@ class ModelManager:
             model_revision = revision or info.repo_revision
             quant_type = info.quant_type
             license_id = info.license_id
-            if not expected_sha256:
+            # The pinned checksum belongs to the pinned revision.
+            if not expected_sha256 and model_revision == info.repo_revision:
                 expected_sha256 = info.sha256
 
             if info.requires_acceptance and not accept_license:
@@ -185,17 +186,43 @@ class ModelManager:
 
         destination = self.models_dir / target_filename
 
+        manifest_path = destination.with_suffix(destination.suffix + ".manifest.json")
+
+        def write_manifest(sha: str):
+            # The server only loads a model that has this file.
+            atomic_save_json(manifest_path, build_model_manifest_payload(
+                model_path=destination,
+                model_id=model_id,
+                repo_id=repo_id,
+                revision=model_revision,
+                sha256=sha,
+                quant_type=quant_type,
+                license_id=license_id,
+                size_bytes=destination.stat().st_size,
+            ))
+
         if destination.is_file() and not force:
-            if expected_sha256:
-                print(f"[amv-llamacpp] Validating existing model checksum: {target_filename}...")
-                current_hash = compute_sha256(destination)
-                if current_hash.lower() == expected_sha256.lower():
-                    print("[amv-llamacpp] File integrity validated (SHA-256 match). Using cached model.")
-                    return destination.resolve()
-                print("[amv-llamacpp] Checksum mismatch. Re-downloading...")
-            else:
-                print(f"[amv-llamacpp] Model '{target_filename}' already exists in cache.")
+            recorded = None
+            if manifest_path.is_file():
+                try:
+                    recorded = json.loads(manifest_path.read_text(encoding="utf-8"))["sha256"]
+                except (OSError, ValueError, KeyError, TypeError) as e:
+                    print(f"[amv-llamacpp] The manifest of the cached file is unreadable ({type(e).__name__}).")
+            known = expected_sha256 or recorded
+            if not known:
+                raise TermuxLlamaError(
+                    f"'{destination}' already exists but has no manifest, and no checksum is known for it, "
+                    f"so it cannot be verified. The server will not load it. Pass --sha256 <checksum> to verify "
+                    f"this file, or --force to download it again."
+                )
+            print(f"[amv-llamacpp] Validating existing model checksum: {target_filename}...")
+            if compute_sha256(destination).lower() == known.lower():
+                if recorded is None or recorded.lower() != known.lower():
+                    write_manifest(known.lower())
+                    print("[amv-llamacpp] Manifest written for the cached file.")
+                print("[amv-llamacpp] File integrity validated (SHA-256 match). Using cached model.")
                 return destination.resolve()
+            print("[amv-llamacpp] Checksum mismatch. Re-downloading...")
 
         part_file = destination.with_suffix(".part")
         meta_file = destination.with_suffix(".part.meta.json")
@@ -343,23 +370,8 @@ class ModelManager:
             meta_file.unlink(missing_ok=True)
 
             final_sha256 = expected_sha256 or compute_sha256(final_path)
-            file_size = final_path.stat().st_size
 
-            # Construct verified payload
-            payload = build_model_manifest_payload(
-                model_path=final_path,
-                model_id=model_id,
-                repo_id=repo_id,
-                revision=model_revision,
-                sha256=final_sha256,
-                quant_type=quant_type,
-                license_id=license_id,
-                size_bytes=file_size,
-            )
-
-            # Check if an official signature exists in registry, or save standard manifest
-            manifest_path = final_path.with_suffix(final_path.suffix + ".manifest.json")
-            atomic_save_json(manifest_path, payload)
+            write_manifest(final_sha256)
 
             print(f"[amv-llamacpp] Model verified and saved: {final_path}\n")
             return final_path

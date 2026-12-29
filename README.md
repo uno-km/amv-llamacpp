@@ -47,6 +47,8 @@ print(text)
 ```
 
 ### Node.js / TypeScript (npm)
+The npm package is a bridge: the engine is run by the Python package, so install both (`pip install amv-llamacpp`, `amv-llama install`, `amv-llama download ...`). Models are shared with it.
+
 ```bash
 npm install amv-llamacpp
 ```
@@ -63,6 +65,21 @@ const reply = await fetch(`${server.endpoint}/v1/chat/completions`, {
 console.log((await reply.json()).choices[0].message.content);
 server.stop();
 ```
+
+---
+
+## With amv-ai-orchestrator
+
+`pip install amv-ai-orchestrator`, then keep `amv-ai-orchestrator serve` running and, in a second session:
+
+```bash
+amv-ai-orchestrator component-instance-start amv-llamacpp i1 --model qwen2.5-0.5b-instruct
+amv-ai-orchestrator component-infer amv-llamacpp --input '{"messages": [{"role": "user", "content": "What is the capital of France?"}]}'
+amv-ai-orchestrator component-instance-stop amv-llamacpp i1
+```
+
+The instance is a `llama-server` started with a verified program and model; it is `hot` only after it answers, and it ends with the orchestrator.
+`messages` is a chat, `prompt` a plain completion.
 
 ---
 

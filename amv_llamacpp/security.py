@@ -35,11 +35,14 @@ class BinaryTrustLevel(str, Enum):
     """Explicit provenance classification for verified native runtime binaries."""
     SIGNED_RELEASE = "signed-release"
     LOCAL_BUILD_RECEIPT = "local-build-receipt"
+    RELEASE_DOWNLOAD = "release-download"
     DEVELOPMENT_BUILD = "development-local-build"
 
 
 RECEIPT_TYPE_TO_TRUST_LEVEL = {
     "local-native-build": BinaryTrustLevel.LOCAL_BUILD_RECEIPT,
+    # Written by install.sh after the downloaded archive matched the release checksum.
+    "verified-release-download": BinaryTrustLevel.RELEASE_DOWNLOAD,
     "development-local-build": BinaryTrustLevel.DEVELOPMENT_BUILD,
 }
 
@@ -480,6 +483,14 @@ def verify_binary_pre_execution(
                 )
             if not _COMMIT_RE.fullmatch(commit):
                 raise SecurityVerificationError(f"Invalid development commit SHA in receipt: '{commit}'")
+        elif trust_level == BinaryTrustLevel.RELEASE_DOWNLOAD:
+            # A published engine is identified by its archive checksum. Its commit is the one the
+            # program reports, which need not be the commit of a source build.
+            archive_sha = require_non_empty_string(receipt, "archive_sha256", "Build receipt")
+            if not _SHA256_RE.fullmatch(archive_sha):
+                raise SecurityVerificationError(f"Invalid archive SHA-256 in receipt: {archive_sha}")
+            if not re.fullmatch(r"[0-9a-fA-F]{7,40}", commit):
+                raise SecurityVerificationError(f"Invalid commit SHA in receipt: '{commit}'")
         else:
             if not hmac.compare_digest(commit.lower(), expected_commit.lower()):
                 raise SecurityVerificationError(

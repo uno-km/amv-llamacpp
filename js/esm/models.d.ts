@@ -13,6 +13,7 @@ export interface ModelInfo {
 export declare const CURATED_MODELS: Record<string, ModelInfo>;
 export declare class ModelManager {
     readonly modelsDir: string;
+    private readonly searchDirs;
     constructor(modelsDir?: string);
     resolveModelPath(modelIdentifier: string): string;
     get(modelIdentifier: string): string;

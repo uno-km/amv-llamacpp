@@ -680,6 +680,8 @@ class ServerManager:
         n_gpu_layers: int = 0,
         daemon: bool = False,
         device: str = "auto",
+        ready_timeout: float = 60.0,
+        should_abort: Optional[Callable[[], bool]] = None,
         **kwargs,
     ) -> ServerInstance:
         if "host" in kwargs:
@@ -781,7 +783,7 @@ class ServerManager:
                     and existing_meta.get("model_id") == model_id
                     and existing_meta.get("model_sha256") == model_sha256
                     and existing_meta.get("binary_sha256") == binary_sha256
-                    and existing_meta.get("llama_cpp_commit") == LLAMA_CPP_PINNED_COMMIT
+                    and existing_meta.get("llama_cpp_commit") == binary_verification.llama_cpp_commit
                     and lock_owner_ticks == cur_lock_ticks
                     and native_ticks == cur_native_ticks
                 )
@@ -829,7 +831,7 @@ class ServerManager:
             "model_id": model_id,
             "model_sha256": model_sha256,
             "binary_sha256": binary_sha256,
-            "llama_cpp_commit": LLAMA_CPP_PINNED_COMMIT,
+            "llama_cpp_commit": binary_verification.llama_cpp_commit,
             "trust_level": binary_verification.trust_level.value,
             "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
@@ -880,6 +882,7 @@ class ServerManager:
             ]
 
             log_handle = open(self.logger.log_file, "a", encoding="utf-8")
+            log_start = self.logger.log_file.stat().st_size
             env = self.runtime._prepare_env(device=device) if self.runtime and hasattr(self.runtime, "_prepare_env") else None
             popen_kwargs = {
                 "stdout": log_handle,
@@ -899,8 +902,10 @@ class ServerManager:
             self.lock_mgr.write_metadata(lock_meta)
 
             native_ready = False
-            deadline = time.time() + 60
+            deadline = time.time() + ready_timeout
             while time.time() < deadline:
+                if should_abort and should_abort():
+                    raise ServerStartupError("Server start was cancelled before it became ready.")
                 if self.readiness_probe(native_endpoint, model_id):
                     native_ready = True
                     break
@@ -912,10 +917,15 @@ class ServerManager:
                 exit_code = process.poll()
                 if exit_code is not None:
                     self.logger.log(f"Native llama-server exited prematurely with code {exit_code}")
-                err_tail = self.logger.get_last_error_tail(20)
+                    outcome = f"exited with code {exit_code}"
+                else:
+                    outcome = f"was not ready after {ready_timeout:g} seconds"
+                with open(self.logger.log_file, "rb") as written:
+                    written.seek(log_start)
+                    output = written.read()[-1500:].decode("utf-8", "replace").strip()
                 raise ServerStartupError(
-                    f"Native llama-server failed to bind and become ready on {native_endpoint}.\n"
-                    f"Last log lines:\n{err_tail}"
+                    f"Native llama-server failed to become ready on {native_endpoint}: it {outcome}.\n"
+                    f"Last log lines:\n{output}"
                 )
 
             if process.poll() is not None:
