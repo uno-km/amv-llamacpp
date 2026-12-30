@@ -476,15 +476,6 @@ def main():
 
 
 def _main_impl():
-    KNOWN_COMMANDS = {
-        "install", "download", "serve", "run", "stop", "find",
-        "list", "models", "curated", "presets", "doctor", "hardware",
-        "component", "model", "instance"
-    }
-    raw_args = sys.argv[1:]
-    if raw_args and raw_args[0] not in KNOWN_COMMANDS and raw_args[0] not in ("-h", "--help", "-v", "--version"):
-        sys.argv.insert(1, "run")
-
     parser = argparse.ArgumentParser(
         prog="amv-llama",
         description="Universal GGUF Runtime, Model Manager & OpenAI Server for Android Termux & ARM64",
@@ -582,6 +573,12 @@ def _main_impl():
     except ImportError:
         _protocol_available = False
     # ────────────────────────────────────────────────────────────────────────
+
+    # "amv-llama MODEL ..." means "amv-llama run MODEL ...". The commands are read from the parser: a second list
+    # had to be kept in step by hand, and "register" was missing in it.
+    commands = set(subparsers.choices) | {"component", "model", "instance"}
+    if len(sys.argv) > 1 and sys.argv[1] not in commands and sys.argv[1] not in ("-h", "--help", "-v", "--version"):
+        sys.argv.insert(1, "run")
 
     args = parser.parse_args()
     if not args.command:

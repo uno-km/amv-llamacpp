@@ -1,3 +1,10 @@
+# v2.1.1 (unreleased) — `register` works from the command line
+
+### Fixed
+- `amv-llama register FILE` ended with "INVALID MODEL IDENTIFIER" in 2.1.0: the command was missing in a second list of command names. The names are read from the parser now, and a test calls every command.
+
+---
+
 # v2.1.0 (2026-12-30) — access control, records and connectors for the server
 
 ### Added

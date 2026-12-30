@@ -3,7 +3,10 @@
 """Unit tests for CLI argument parsing and commands."""
 
 import io
+import os
+import re
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -21,6 +24,31 @@ class TestCLIExecution(unittest.TestCase):
             self.assertIn("serve", output)
             self.assertIn("download", output)
             self.assertIn("find", output)
+
+    def test_every_command_is_reached_from_the_command_line(self):
+        with patch("sys.argv", ["amv-llama", "--help"]), patch("sys.stdout", new_callable=io.StringIO) as out:
+            with self.assertRaises(SystemExit):
+                main()
+        commands = re.search(r"\{([a-z,-]+)\}", out.getvalue())[1].split(",")
+        self.assertIn("register", commands)
+        for command in commands:
+            with self.subTest(command), patch("sys.argv", ["amv-llama", command, "--help"]), \
+                    patch("sys.stdout", new_callable=io.StringIO) as out:
+                with self.assertRaises(SystemExit) as ctx:
+                    main()
+                self.assertEqual(ctx.exception.code, 0)
+                self.assertIn("usage: amv-llama %s" % command, " ".join(out.getvalue().split()))
+
+    def test_register_writes_the_manifest(self):
+        with tempfile.TemporaryDirectory() as folder:
+            model = os.path.join(folder, "own.gguf")
+            with open(model, "wb") as f:
+                f.write(b"GGUF" + bytes(64))
+            with patch("sys.argv", ["amv-llama", "register", model, "--id", "mine"]), \
+                    patch("sys.stdout", new_callable=io.StringIO) as out:
+                main()
+            self.assertIn("Registered", out.getvalue())
+            self.assertTrue(os.path.isfile(model + ".manifest.json"))
 
     def test_cli_models(self):
         with patch("sys.argv", ["amv-llama", "models"]), patch("sys.stdout", new_callable=io.StringIO) as out:
