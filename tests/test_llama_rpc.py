@@ -227,3 +227,20 @@ def test_an_engine_that_does_not_start_is_not_called_one_without_workers():
     with patch("amv_llamacpp.cluster.subprocess.run", return_value=broken):
         with pytest.raises(ClusterConfigurationError, match="does not start: CANNOT LINK"):
             require_rpc_engine("llama-cli")
+
+
+def test_the_tunnel_does_not_write_into_the_answer(capsys):
+    class TalkingTunnel:
+        local_port = 51051
+
+        def __init__(self, remote_host, remote_port, secret_key=None):
+            pass
+
+        def start(self):
+            print("[AMEVA-TUNNEL] Local forwarder")
+
+    guard = MagicMock(MasterTunnel=TalkingTunnel)
+    with patch.dict(sys.modules, {"ameva_cluster": MagicMock(), "ameva_cluster.guard": guard}):
+        assert setup_cluster_guard_tunnels(["192.0.2.10:50052"])[0] == ["127.0.0.1:51051"]
+    said = capsys.readouterr()
+    assert (said.out, "Local forwarder" in said.err) == ("", True)

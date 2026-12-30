@@ -6,9 +6,11 @@ Strict Protocol: Zero-Silent-Fallback & Zero-Deception ABI.
 Component: [LLAMA-CLUSTER]
 """
 
+import contextlib
 import socket
 import logging
 import subprocess
+import sys
 from pathlib import Path
 from typing import List, Optional, Union, Dict, Any, Tuple
 
@@ -81,7 +83,8 @@ def setup_cluster_guard_tunnels(
             raise ClusterConfigurationError(
                 "This needs amv-cluster 1.0.5 or newer on all devices. Run: pip install -U amv-cluster"
             ) from exc
-        tunnel.start()
+        with contextlib.redirect_stdout(sys.stderr):  # it prints a line; standard output holds only the answer
+            tunnel.start()
         active_tunnels.append(tunnel)
         local_ep = f"127.0.0.1:{tunnel.local_port}"
         tunnel_endpoints.append(local_ep)
