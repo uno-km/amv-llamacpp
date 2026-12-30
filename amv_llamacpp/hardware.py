@@ -367,6 +367,38 @@ def _note_cpu_instead(reason: str) -> None:
     sys.stderr.flush()
 
 
+_ADRENO_600 = ("650", "640", "660", "618", "620", "630", "sm8250", "sm8150", "sm8350")  # as in the router of amv-runtime
+_ADRENO_WRONG_TEXT = ("650", "sm8250")  # measured
+
+
+def _adreno_600(profile: Any, names: tuple = _ADRENO_600) -> bool:
+    """Galaxy S20 (Adreno 650), 2026-12-30, Qwen2.5-0.5B Q4_K_M: ggml-vulkan, the GPU backend of this engine, answers with
+    nonsense, with and without 16-bit floats, integer dot product and fusion. The CPU gives the right text."""
+    soc = getattr(profile, "soc_model", "")
+    return (str(getattr(profile, "gpu_family", "")).lower() == "adreno" and isinstance(soc, str)
+            and any(name in soc.lower() for name in names))
+
+
+def _refuse_wrong_text() -> None:
+    """An explicit GPU request on an Adreno 600: an error where wrong text was measured, a warning on its relatives."""
+    from amv_llamacpp.exceptions import TermuxLlamaError
+    try:
+        from ameva_runtime.router import SmartRouter
+        profile = SmartRouter().profile
+    except Exception as exc:  # a runtime that does not work is reported by the checks that follow
+        logger.debug("No device profile from amv-runtime: %s", exc)
+        return
+    if _adreno_600(profile, _ADRENO_WRONG_TEXT):
+        raise TermuxLlamaError(
+            "[ERROR: AMEVA-LLAMA-E002] The Vulkan backend of llama.cpp returns wrong text on this GPU (Adreno 650). "
+            "Nothing was run. Use --device cpu (or leave the option out)."
+        )
+    if _adreno_600(profile):
+        sys.stderr.write("[amv-llamacpp] Warning: on an Adreno 650 the Vulkan backend of llama.cpp returns wrong text. This GPU is "
+                         "of the same family and was not tested; compare the answer with --device cpu.\n")
+        sys.stderr.flush()
+
+
 def resolve_device_backend(requested_device: str, requested_ngl: Optional[int] = None) -> tuple[str, int]:
     """Resolve the user's device= argument to an actual backend and ngl count.
 
@@ -381,6 +413,7 @@ def resolve_device_backend(requested_device: str, requested_ngl: Optional[int] =
               - If amv-runtime is available, queries SmartRouter.
               - On Mali GPUs auto-routes to pure CPU ('cpu', 0): the Vulkan backend of the engine is slower
                 there than the CPU and stops with larger models.
+              - On Adreno 600 GPUs too, because this backend returns wrong text there.
               - If GPU is unavailable, auto-routes to pure CPU ('cpu', 0).
     """
     import sys
@@ -398,6 +431,7 @@ def resolve_device_backend(requested_device: str, requested_ngl: Optional[int] =
     if req in ("vulkan", "gpu"):
         # Every explicit GPU request needs amv-runtime (AMUDA); no CPU fallback.
         _require_gpu_runtime(req)
+        _refuse_wrong_text()
         # Check native Vulkan availability via amv-runtime Adapter or Vulkan probe
         try:
             try:
@@ -462,6 +496,11 @@ def resolve_device_backend(requested_device: str, requested_ngl: Optional[int] =
             # (Mali-G68) generates 4 t/s against 10 on the CPU, Galaxy S21 (Mali-G78) ends with a descriptor set assert.
             if mapped_backend == "vulkan" and str(getattr(router.profile, "gpu_family", "")).lower() == "mali":
                 logger.info("Mali GPU: the CPU is faster with this engine; --device vulkan selects the GPU anyway")
+                return "cpu", 0
+            if mapped_backend == "vulkan" and _adreno_600(router.profile):
+                sys.stderr.write("[amv-llamacpp] The CPU is used: the Vulkan backend of llama.cpp returned wrong text on an "
+                                 "Adreno 650, and this GPU is of the same family.\n")
+                sys.stderr.flush()
                 return "cpu", 0
             effective_ngl = requested_ngl if requested_ngl is not None else plan.ngl
             logger.info("Auto-detected optimal backend via amv-runtime: %s (ngl=%s)", mapped_backend, effective_ngl)

@@ -2,6 +2,7 @@
 
 ### Fixed
 - `amv-llama register FILE` ended with "INVALID MODEL IDENTIFIER" in 2.1.0: the command was missing in a second list of command names. The names are read from the parser now, and a test calls every command.
+- Phones with an Adreno 650 (Galaxy S20 and others with a Snapdragon 865) got nonsense as answers when `amv-runtime` was installed: `auto` chose the GPU, and the Vulkan backend of llama.cpp returns wrong text there. `auto` uses the CPU on Adreno 600 GPUs now and says so; `--gpu` is an error on an Adreno 650 and a warning on its relatives.
 - `amv-llama install --force` downloads the engine again; the option had no effect when an engine was there.
 - A browser that gives the key at the start page arrives at the list of models instead of an error 404.
 - Pages on this device may send the key as `X-API-Key`.
