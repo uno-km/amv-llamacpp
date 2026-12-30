@@ -83,7 +83,7 @@ The server loads a model only with this record, and refuses the file if it chang
 
 ## Access, records and connectors
 
-`amv-llama serve` serves this device only. `--network --api-key auto` opens it to other devices with a key. The terminal and a folder record who connects and what they do, and `--connector my_file.py` or `--webhook URL` add your own functions. All options: `docs/SERVER.md` in the repository, or `amv-llama serve --help`.
+`amv-llama serve MODEL` serves this device only. `--network --api-key auto` opens it to other devices with a key. The terminal and a folder record who connects and what they do, and `--connector my_file.py` or `--webhook URL` add your own functions. All options: `docs/SERVER.md` in the repository, or `amv-llama serve --help`.
 
 ## With amv-ai-orchestrator
 

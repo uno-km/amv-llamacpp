@@ -96,5 +96,21 @@ class TestCLIExecution(unittest.TestCase):
                 self.assertEqual(kwargs.get("n_gpu_layers"), 16)
 
 
+    def test_install_force_downloads_the_engine_again(self):
+        import tempfile
+        from pathlib import Path
+        from amv_llamacpp.engine import LlamaRuntime
+        for args, forced in (([], False), (["--force"], True)):
+            with tempfile.TemporaryDirectory() as folder, patch("amv_llamacpp.engine.subprocess.run") as run, \
+                    patch("amv_llamacpp.engine.ensure_system_dependencies"), patch("amv_llamacpp.engine.detect_hardware") as hardware, \
+                    patch("amv_llamacpp.engine.DEFAULT_BIN_DIR", Path(folder)), \
+                    patch("sys.argv", ["amv-llama", "install", *args]), patch("sys.stdout", new_callable=io.StringIO):
+                hardware.return_value.is_termux = True
+                main()
+                command = [c.args[0] for c in run.call_args_list if c.args and "install.sh" in str(c.args[0])]
+                self.assertEqual(len(command), 1)
+                self.assertEqual("--force" in command[0], forced)
+
+
 if __name__ == "__main__":
     unittest.main()

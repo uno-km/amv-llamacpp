@@ -2,6 +2,10 @@
 
 ### Fixed
 - `amv-llama register FILE` ended with "INVALID MODEL IDENTIFIER" in 2.1.0: the command was missing in a second list of command names. The names are read from the parser now, and a test calls every command.
+- `amv-llama install --force` downloads the engine again; the option had no effect when an engine was there.
+- A browser that gives the key at the start page arrives at the list of models instead of an error 404.
+- Pages on this device may send the key as `X-API-Key`.
+- Help and documentation say that `serve` and `run` need a model; they promised the first downloaded one.
 
 ---
 

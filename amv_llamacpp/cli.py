@@ -38,6 +38,7 @@ def cmd_install(args):
             preset=args.preset,
             force_rebuild=getattr(args, "from_source", False),
             force_reinstall=True,
+            force_download=getattr(args, "force", False),
             from_source=getattr(args, "from_source", False),
         )
         print(f"[amv-llama] Native runtime installation completed successfully.")
@@ -487,7 +488,7 @@ def _main_impl():
     # install (Native Runtime & Prebuilt Binaries)
     p_install = subparsers.add_parser("install", help="Install/reinstall pinned-commit ARM64 llama.cpp native runtime")
     p_install.add_argument("--preset", default="android-arm64-baseline", choices=list(BUILD_PRESETS.keys()), help="Target CPU hardware preset")
-    p_install.add_argument("--force", "-f", action="store_true", help="Force reinstall and overwrite existing binaries")
+    p_install.add_argument("--force", "-f", action="store_true", help="Download the engine again and replace the one that is installed")
     p_install.add_argument("--from-source", action="store_true", help="Force local native CPU compilation from source")
 
     # download
@@ -506,7 +507,7 @@ def _main_impl():
 
     # serve
     p_serve = subparsers.add_parser("serve", help="Start OpenAI/amv-aichain server")
-    p_serve.add_argument("model", nargs="?", default=None, help="Model filename, alias, or direct path (default: first cached model)")
+    p_serve.add_argument("model", nargs="?", default=None, help="Model filename, alias, or direct path (required; amv-llama list shows the downloaded ones)")
     p_serve.add_argument("--host", default="127.0.0.1", help="Address to listen on (default: 127.0.0.1, this device only; see --network)")
     from amv_llamacpp._serverkit import add_server_options
     add_server_options(p_serve)
@@ -525,7 +526,7 @@ def _main_impl():
 
     # run (direct one-shot inference)
     p_run = subparsers.add_parser("run", help="Run direct text generation with strict device routing")
-    p_run.add_argument("model", nargs="?", default=None, help="Model filename, alias, or direct path (default: first cached model)")
+    p_run.add_argument("model", nargs="?", default=None, help="Model filename, alias, or direct path (required; amv-llama list shows the downloaded ones)")
     p_run.add_argument("prompt", nargs="?", default=None, help="Input text prompt (positional)")
     p_run.add_argument("-p", "--prompt", dest="prompt_flag", default=None, help="Input text prompt (flag)")
     p_run.add_argument("--device", "-b", "--backend", dest="device", default="auto", choices=["auto", "gpu", "vulkan", "opencl", "cpu"], help="Compute device: auto, gpu, vulkan, opencl, cpu")

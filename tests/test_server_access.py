@@ -71,6 +71,27 @@ def test_key_live_answer_and_records(port, tmp_path, capsys):
     assert [r["status"] for r in records if r["event"] in ("request", "refused")] == [401, 200]
 
 
+def test_a_browser_with_the_key_arrives_at_the_models(port):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    path, cookie = "/?key=secret", {}
+    for _ in range(3):
+        c.request("GET", path, headers=cookie)
+        r = c.getresponse()
+        r.read()
+        if r.getheader("Set-Cookie"):
+            cookie = {"Cookie": r.getheader("Set-Cookie").split(";")[0]}
+        if not r.getheader("Location"):
+            break
+        path = r.getheader("Location")
+    assert (r.status, path) == (200, "/v1/models")
+
+
+def test_pages_on_this_device_may_send_either_form_of_the_key(port):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    c.request("OPTIONS", "/v1/models", headers={"Origin": "http://localhost:3000"})
+    assert {"Authorization", "X-API-Key"} <= set(c.getresponse().getheader("Access-Control-Allow-Headers").split(", "))
+
+
 def test_the_network_is_open_only_when_asked_for(tmp_path):
     manager = module.ServerManager(run_dir=tmp_path / "run", log_dir=tmp_path / "log", allow_mock_lock=True)
     with pytest.raises(module.ServerStartupError, match="loopback"):

@@ -342,7 +342,7 @@ class ReverseProxyHTTPHandler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", allowed)
             self.send_header("Vary", "Origin")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key")
 
     def do_OPTIONS(self):
         self.send_response(204)
@@ -355,6 +355,12 @@ class ReverseProxyHTTPHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed_path = urllib.parse.urlsplit(self.path).path
+        if parsed_path == "/":  # where a browser arrives after it gave the key
+            self.send_response(302)
+            self.send_header("Location", "/v1/models")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if parsed_path not in ALLOWED_ROUTES:
             self._send_proxy_error(404, "ROUTE_NOT_FOUND", "Requested route is not allowed.", parsed_path)
             return

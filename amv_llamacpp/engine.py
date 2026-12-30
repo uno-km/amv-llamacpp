@@ -116,13 +116,14 @@ class LlamaRuntime:
         force_rebuild: bool = False,
         force_reinstall: bool = True,
         from_source: bool = False,
+        force_download: bool = False,
         bin_dir: Optional[Union[str, Path]] = None,
         models_dir: Optional[Union[str, Path]] = None,
     ) -> "LlamaRuntime":
         """
         Install or reinstall pinned-commit ARM64 llama.cpp binaries and runtime toolchain.
-        When invoked via install command, force_reinstall=True guarantees prebuilt binaries
-        are downloaded and swapped cleanly without premature skip-if-exists checks.
+        force_reinstall=True starts the installer even if the programs are there; it keeps an engine
+        that matches its receipt. force_download=True downloads and replaces that one too.
         """
         ensure_system_dependencies()
         config = RuntimeConfig(
@@ -131,15 +132,15 @@ class LlamaRuntime:
             models_dir=Path(models_dir) if models_dir else DEFAULT_MODELS_DIR,
         )
         runtime = cls(config)
-        runtime._ensure_binaries(force_rebuild=force_rebuild or from_source, force_reinstall=force_reinstall)
+        runtime._ensure_binaries(force_rebuild=force_rebuild or from_source, force_reinstall=force_reinstall, force_download=force_download)
         return runtime
 
-    def _ensure_binaries(self, force_rebuild: bool = False, force_reinstall: bool = False):
+    def _ensure_binaries(self, force_rebuild: bool = False, force_reinstall: bool = False, force_download: bool = False):
         """Check for llama-server and llama-cli binaries with pinned commit verification."""
         server_bin = self.get_binary_path("llama-server")
         cli_bin = self.get_binary_path("llama-cli")
 
-        if server_bin and cli_bin and not force_rebuild and not force_reinstall:
+        if server_bin and cli_bin and not force_rebuild and not force_reinstall and not force_download:
             return
 
         mode_desc = "Building from source" if force_rebuild else "Installing prebuilt native binaries"
@@ -161,6 +162,8 @@ class LlamaRuntime:
             cmd = ["bash", str(script_path)]
             if force_rebuild:
                 cmd.append("--from-source")
+            elif force_download:
+                cmd.append("--force")
             try:
                 subprocess.run(cmd, env=env, check=True)
             except Exception as e:

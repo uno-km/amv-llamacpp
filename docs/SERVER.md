@@ -1,13 +1,13 @@
 # amv-llamacpp: access, records and connectors
 
-`amv-llama serve` answers OpenAI-style requests at port 8080. By default only this device can connect. Everything below is off until you ask for it, except the records on this device.
+`amv-llama serve` answers OpenAI-style requests at port 8080. `MODEL` is a name from `amv-llama curated` or a downloaded file from `amv-llama list`. By default only this device can connect. Everything below is off until you ask for it, except the records on this device.
 
 ```bash
-amv-llama serve                                  # this device only
-amv-llama serve --network --api-key auto         # other devices too, with a key that is made and shown at the start
-amv-llama serve --network --api-key auto --save-settings   # the same at every start from now on
-amv-llama serve --network off                    # only this device again (once)
-amv-llama serve --no-settings                    # without the saved options (once)
+amv-llama serve MODEL                            # this device only
+amv-llama serve MODEL --network --api-key auto   # other devices too, with a key that is made and shown at the start
+amv-llama serve MODEL --network --api-key auto --save-settings   # the same at every start from now on
+amv-llama serve MODEL --network off   # only this device again (once)
+amv-llama serve MODEL --no-settings   # without the saved options (once)
 ```
 
 ## Who may connect
@@ -20,7 +20,7 @@ amv-llama serve --no-settings                    # without the saved options (on
 | `--block ADDRESS` | Never these addresses (repeatable) |
 | `--rate-limit N` | At most N requests a minute per client; status polls do not count [0: no limit] |
 
-Programs send the key as `Authorization: Bearer KEY` or `X-API-Key: KEY`. A browser opens `http://ADDRESS:PORT/?key=KEY`, or types the key into the page that appears; a cookie keeps it for this run of the server. After 10 wrong keys a client waits a minute. The connection is not encrypted (HTTP): use the network option in networks that you trust, or through a VPN such as Tailscale. Without `--api-key`, `--network` lets everyone in the network use the server.
+Programs send the key as `Authorization: Bearer KEY` or `X-API-Key: KEY`. A browser opens `http://ADDRESS:PORT/v1/models?key=KEY`, or types the key into the page that appears; a cookie keeps it for this run of the server. After 10 wrong keys a client waits a minute. The connection is not encrypted (HTTP): use the network option in networks that you trust, or through a VPN such as Tailscale. Without `--api-key`, `--network` lets everyone in the network use the server.
 
 ## What they did
 
@@ -49,7 +49,7 @@ The records hold the addresses of the people who connect, and with `--log-conten
 A connector is a Python file with a function `setup(app)`. It can add addresses, check or change requests, and do something after every answer:
 
 ```python
-# my_connector.py        amv-llama serve --connector my_connector.py
+# my_connector.py        amv-llama serve MODEL --connector my_connector.py
 def setup(app):
     @app.route("GET", "/hello")              # a new address
     def hello(request):
